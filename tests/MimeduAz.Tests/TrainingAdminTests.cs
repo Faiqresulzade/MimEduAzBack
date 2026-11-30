@@ -150,7 +150,7 @@ public sealed class TrainingAdminTests
         SeatLimit = seatLimit
     };
 
-    private static TrainingService CreateSut(ApplicationDbContext db) => new(
+    private static TrainingService CreateSut(ApplicationDbContext db, FakeFileStorageService? storage = null) => new(
         db,
         new FakeCurrentUserService(AdminId, isAdmin: true),
         new CertificateService(
@@ -158,7 +158,66 @@ public sealed class TrainingAdminTests
             new FakeCurrentUserService(AdminId, isAdmin: true),
             new FakeCertificateDocumentService(),
             TestHarness.Logger<CertificateService>()),
+        storage ?? new FakeFileStorageService(),
+        TestHarness.FileStorage(),
         TestHarness.Logger<TrainingService>());
+
+    [Fact]
+    public async Task Hybrid_training_is_created_without_a_seat_limit()
+    {
+        await using var db = TestHarness.CreateDb();
+
+        var created = await CreateSut(db).CreateAsync(new CreateTrainingRequest
+        {
+            Name = "Hibrid metodika təlimi",
+            Format = TrainingFormat.Hybrid,
+            Description = "Əyani və onlayn",
+            Price = 40m,
+            DurationHours = 6,
+            MetaLabel = "2 gün · 6 saat",
+            SeatLimit = 30
+        }, CancellationToken.None);
+
+        created.Format.Should().Be(TrainingFormat.Hybrid);
+        created.SeatLimit.Should().BeNull();
+        created.PosterUrl.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Poster_is_uploaded_replaced_and_removed()
+    {
+        await using var db = TestHarness.CreateDb();
+        var storage = new FakeFileStorageService();
+        var training = await SeedTrainingAsync(db);
+        var sut = CreateSut(db, storage);
+
+        var first = await sut.SetPosterAsync(training.Id, Poster("poster.png"), CancellationToken.None);
+        first.PosterUrl.Should().StartWith("/uploads/trainings/").And.EndWith("poster.png");
+
+        var second = await sut.SetPosterAsync(training.Id, Poster("yeni.jpg"), CancellationToken.None);
+        second.PosterUrl.Should().EndWith("yeni.jpg");
+        storage.Files.Should().ContainSingle("köhnə poster silinməlidir");
+
+        var removed = await sut.RemovePosterAsync(training.Id, CancellationToken.None);
+        removed.PosterUrl.Should().BeNull();
+        storage.Files.Should().BeEmpty();
+
+        (await sut.GetAsync(CancellationToken.None)).Single().PosterUrl.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Poster_must_be_an_image()
+    {
+        await using var db = TestHarness.CreateDb();
+        var training = await SeedTrainingAsync(db);
+
+        var act = () => CreateSut(db).SetPosterAsync(training.Id, Poster("poster.pdf"), CancellationToken.None);
+
+        await act.Should().ThrowAsync<ValidationFailedException>();
+    }
+
+    private static TrainingPosterUpload Poster(string name) =>
+        new(new MemoryStream(new byte[] { 1, 2, 3 }), name, 3);
 
     private static async Task<Training> SeedTrainingAsync(
         ApplicationDbContext db,

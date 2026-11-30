@@ -29,10 +29,8 @@ public sealed class LocalFileStorageService : IFileStorageService
     public async Task<string> SaveAsync(
         Stream fileStream, string fileName, CancellationToken ct, string? folder = null)
     {
-        var safeName = SanitizeFileName(fileName);
-        var storedName = $"{Guid.NewGuid()}-{safeName}";
-        var root = string.IsNullOrWhiteSpace(folder) ? _options.RootPath : folder.Trim('/');
-        var relativePath = Path.Combine(root, storedName).Replace('\\', '/');
+        var relativePath = StorageKeys.Build(
+            string.IsNullOrWhiteSpace(folder) ? _options.RootPath : folder, fileName);
 
         var absolutePath = ToAbsolutePath(relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(absolutePath)!);
@@ -89,15 +87,5 @@ public sealed class LocalFileStorageService : IFileStorageService
         }
 
         return combined;
-    }
-
-    private static string SanitizeFileName(string fileName)
-    {
-        var name = Path.GetFileName(fileName);
-        var invalid = Path.GetInvalidFileNameChars();
-        var cleaned = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
-
-        // Çox uzun adlar fayl sistemi limitlərini aşmasın deyə kəsilir.
-        return cleaned.Length > 120 ? cleaned[^120..] : cleaned;
     }
 }

@@ -46,7 +46,8 @@ public sealed class CertificateDocumentService : ICertificateDocumentService
         EnsureFontsRegistered();
 
         // Şəkillər opsionaldır - yoxdursa sertifikat onlarsız da düzgün qurulur.
-        _logo = TryReadImage(_options.LogoPath);
+        // Loqo: konfiqurasiyada fayl verilməyibsə layihəyə daxil edilmiş MİM loqosu.
+        _logo = TryReadImage(_options.LogoPath) ?? ReadEmbeddedImage("logo-mark.png");
         _stamp = TryReadImage(_options.StampPath);
         _signature = TryReadImage(_options.SignatureImagePath);
     }
@@ -289,7 +290,7 @@ public sealed class CertificateDocumentService : ICertificateDocumentService
     {
         if (_logo is not null)
         {
-            container.Height(56).Image(_logo).FitHeight();
+            container.Height(72).Image(_logo).FitHeight();
             return;
         }
 
@@ -300,6 +301,23 @@ public sealed class CertificateDocumentService : ICertificateDocumentService
             .AlignCenter()
             .Text(_options.OrganizationShortName)
             .FontSize(15).Bold().FontColor("#FFFFFF").LetterSpacing(0.06f);
+    }
+
+    private static byte[]? ReadEmbeddedImage(string fileName)
+    {
+        var assembly = typeof(CertificateDocumentService).Assembly;
+        var name = assembly.GetManifestResourceNames()
+            .FirstOrDefault(n => n.EndsWith(".Certificates.Assets." + fileName, StringComparison.Ordinal));
+
+        if (name is null)
+        {
+            return null;
+        }
+
+        using var stream = assembly.GetManifestResourceStream(name)!;
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
     }
 
     private static byte[]? TryReadImage(string? path)

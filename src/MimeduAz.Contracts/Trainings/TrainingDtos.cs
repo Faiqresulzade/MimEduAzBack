@@ -2,6 +2,9 @@ using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Contracts.Trainings;
 
+/// <summary>Poster yükləmə modeli (ASP.NET tiplərindən asılı deyil).</summary>
+public sealed record TrainingPosterUpload(Stream Content, string FileName, long Length);
+
 public sealed record SyllabusItemDto(Guid Id, int OrderIndex, string Text);
 
 public sealed record TrainingDto(
@@ -16,7 +19,9 @@ public sealed record TrainingDto(
     int SeatsTaken,
     int? SeatsLeft,
     int LessonCount,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    /// <summary>Poster şəklinin ünvanı (API-yə nisbi, məs. /uploads/trainings/...). Yoxdursa null.</summary>
+    string? PosterUrl = null);
 
 public sealed record TrainingDetailDto(
     Guid Id,
@@ -33,7 +38,8 @@ public sealed record TrainingDetailDto(
     int LessonCount,
     /// <summary>Cari istifadəçi bu təlimə yazılıbmı — frontend "Dərslərə keç" düyməsi üçün.</summary>
     bool IsEnrolled,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string? PosterUrl = null);
 
 /// <summary>
 /// Təlimin bir dərsi. <see cref="VideoUrl"/> yalnız təlimə yazılmış istifadəçiyə

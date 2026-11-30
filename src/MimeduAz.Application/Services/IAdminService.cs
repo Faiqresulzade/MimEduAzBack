@@ -1,3 +1,4 @@
+using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Contracts.Admin;
 using MimeduAz.Contracts.Common;
 using MimeduAz.Contracts.Exams;
@@ -27,6 +28,9 @@ public sealed class RequestLogQuery
 public interface IAdminService
 {
     Task<PagedResult<RequestLogDto>> GetRequestLogsAsync(RequestLogQuery query, CancellationToken ct);
+
+    /// <summary>Resursun faylı — moderator istənilən statusda (gözləyən də) faylı aça bilsin.</summary>
+    Task<StoredFile> GetResourceFileAsync(Guid resourceId, CancellationToken ct);
     /// <summary>
     /// Moderasiya növbəsi. Detal DTO qaytarılır ki, moderator təsdiqdən əvvəl
     /// video/xarici linki və fayl adını görə bilsin.

@@ -19,6 +19,9 @@ public class Training
     /// <summary>Yer limiti. Yalnız Live formatda məhdud olur, digərlərində null (limitsiz).</summary>
     public int? SeatLimit { get; set; }
 
+    /// <summary>Təlimin posteri (saxlama yolu). İstəyə bağlıdır.</summary>
+    public string? PosterPath { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<TrainingSyllabusItem> SyllabusItems { get; set; } = new List<TrainingSyllabusItem>();

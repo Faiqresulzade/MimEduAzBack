@@ -291,6 +291,22 @@ app.MapControllers();
 // resurslar production bazasına düşməsin.
 await ApplyMigrationsAsync(app);
 
+// Supabase Storage qurulubsa bucket-in mövcudluğu yoxlanılır (yoxdursa private yaradılır).
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    if (scope.ServiceProvider.GetService<MimeduAz.Infrastructure.Storage.SupabaseFileStorageService>() is { } supabaseStorage)
+    {
+        try
+        {
+            await supabaseStorage.EnsureBucketAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogError(ex, "Supabase Storage bucket yoxlanmadı.");
+        }
+    }
+}
+
 if (app.Environment.IsDevelopment())
 {
     await SeedDevelopmentDataAsync(app);

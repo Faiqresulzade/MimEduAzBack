@@ -38,6 +38,27 @@ public sealed class AdminController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ResourceDetailDto>>> PendingResources(CancellationToken ct) =>
         Ok(await _admin.GetPendingResourcesAsync(ct));
 
+    /// <summary>
+    /// Resursun faylını brauzerdə açır (PDF birbaşa göstərilir, DOCX/PPTX endirilir).
+    /// Moderator gözləyən materialı təsdiqdən əvvəl görə bilsin deyə istənilən statusda işləyir.
+    /// </summary>
+    [HttpGet("resources/{id:guid}/file")]
+    [Produces("application/octet-stream")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ResourceFile(Guid id, CancellationToken ct)
+    {
+        var file = await _admin.GetResourceFileAsync(id, ct);
+        var contentType = FilesController.ContentType(file.FileName);
+
+        // PDF brauzerdə açılsın (inline), digərləri orijinal adla endirilsin.
+        var inline = contentType == "application/pdf";
+        Response.Headers.ContentDisposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue(
+            inline ? "inline" : "attachment") { FileNameStar = file.FileName }.ToString();
+        Response.Headers.CacheControl = "no-store";
+        return File(file.Content, contentType);
+    }
+
     /// <summary>Resursu təsdiqləyir — Resurs Bankında ictimai görünür.</summary>
     [HttpPost("resources/{id:guid}/approve")]
     [ProducesResponseType(typeof(ResourceDetailDto), StatusCodes.Status200OK)]

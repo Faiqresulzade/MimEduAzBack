@@ -16,6 +16,12 @@ public interface ITrainingService
     /// </summary>
     Task DeleteAsync(Guid id, CancellationToken ct);
 
+    /// <summary>Posteri yükləyir (köhnəsi varsa əvəz olunur). Yalnız Admin.</summary>
+    Task<TrainingDetailDto> SetPosterAsync(Guid id, TrainingPosterUpload poster, CancellationToken ct);
+
+    /// <summary>Posteri silir. Yalnız Admin.</summary>
+    Task<TrainingDetailDto> RemovePosterAsync(Guid id, CancellationToken ct);
+
     Task<IReadOnlyList<MyTrainingDto>> GetMineAsync(CancellationToken ct);
 
     /// <summary>

@@ -138,7 +138,7 @@ public sealed class ResourceServiceTests
         db.Resources.Add(resource);
         await db.SaveChangesAsync();
 
-        var admin = new AdminService(db, TestHarness.Commission(), TestHarness.Logger<AdminService>());
+        var admin = new AdminService(db, TestHarness.Commission(), new FakeFileStorageService(), TestHarness.Logger<AdminService>());
 
         var approved = await admin.ApproveResourceAsync(resource.Id, CancellationToken.None);
 
@@ -158,7 +158,7 @@ public sealed class ResourceServiceTests
         db.Resources.Add(resource);
         await db.SaveChangesAsync();
 
-        var admin = new AdminService(db, TestHarness.Commission(), TestHarness.Logger<AdminService>());
+        var admin = new AdminService(db, TestHarness.Commission(), new FakeFileStorageService(), TestHarness.Logger<AdminService>());
 
         var rejected = await admin.RejectResourceAsync(
             resource.Id, new RejectResourceRequest { Reason = "Orfoqrafik səhvlər" }, CancellationToken.None);

@@ -62,10 +62,30 @@ public static class DependencyInjection
         // Sertifikat renderi vəziyyət saxlamır - singleton kifayətdir.
         services.AddSingleton<ICertificateDocumentService, CertificateDocumentService>();
 
-        services.AddScoped<IFileStorageService>(sp => new LocalFileStorageService(
-            sp.GetRequiredService<IOptions<FileStorageOptions>>(),
-            webRootPath,
-            sp.GetRequiredService<ILogger<LocalFileStorageService>>()));
+        // Render-in diski hər restart/deploy-da silinir: production-da fayllar Supabase Storage-dədir.
+        // Açar verilməyibsə (development) lokal disk istifadə olunur.
+        services.Configure<SupabaseStorageOptions>(configuration.GetSection(SupabaseStorageOptions.SectionName));
+        var supabase = configuration.GetSection(SupabaseStorageOptions.SectionName).Get<SupabaseStorageOptions>()
+            ?? new SupabaseStorageOptions();
+
+        if (supabase.IsConfigured)
+        {
+            services.AddHttpClient<SupabaseFileStorageService>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(supabase.TimeoutSeconds);
+                client.DefaultRequestHeaders.Add("apikey", supabase.ServiceKey);
+                client.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", supabase.ServiceKey);
+            });
+            services.AddScoped<IFileStorageService>(sp => sp.GetRequiredService<SupabaseFileStorageService>());
+        }
+        else
+        {
+            services.AddScoped<IFileStorageService>(sp => new LocalFileStorageService(
+                sp.GetRequiredService<IOptions<FileStorageOptions>>(),
+                webRootPath,
+                sp.GetRequiredService<ILogger<LocalFileStorageService>>()));
+        }
 
         // KSQ kart oxuma: vaxt limiti oxuyucunun özündədir (OpenRouter:TimeoutSeconds),
         // HttpClient-in öz limiti yalnız ehtiyat üçündür.

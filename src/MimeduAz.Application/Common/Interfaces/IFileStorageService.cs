@@ -1,5 +1,8 @@
 namespace MimeduAz.Application.Common.Interfaces;
 
+/// <summary>Brauzerə veriləcək saxlanmış fayl (məzmun + istifadəçiyə göstərilən ad).</summary>
+public sealed record StoredFile(Stream Content, string FileName);
+
 /// <summary>
 /// Fayl saxlama abstraksiyası. Hazırda local disk implementasiyası var,
 /// gələcəkdə S3/Azure Blob implementasiyası bu interfeysi əvəz edə bilər.

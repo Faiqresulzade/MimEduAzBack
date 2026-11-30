@@ -74,6 +74,38 @@ public sealed class TrainingsController : ControllerBase
     }
 
     /// <summary>Cari istifadəçinin yazıldığı təlimlər (irəliləyiş və sertifikat kodu ilə).</summary>
+    /// <summary>Təlimin posterini yükləyir (jpg, png, webp; maks. 5 MB). Yalnız Admin.</summary>
+    [HttpPost("{id:guid}/poster")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    [ProducesResponseType(typeof(TrainingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TrainingDetailDto>> UploadPoster(Guid id, IFormFile file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new ApiErrorResponse
+            {
+                StatusCode = StatusCodes.Status400BadRequest,
+                Message = "Şəkil göndərilməlidir.",
+                Errors = new Dictionary<string, string[]> { ["file"] = new[] { "Şəkil seçilməyib." } },
+                TraceId = HttpContext.TraceIdentifier
+            });
+        }
+
+        await using var stream = file.OpenReadStream();
+        return Ok(await _trainings.SetPosterAsync(id, new TrainingPosterUpload(stream, file.FileName, file.Length), ct));
+    }
+
+    /// <summary>Təlimin posterini silir. Yalnız Admin.</summary>
+    [HttpDelete("{id:guid}/poster")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(typeof(TrainingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TrainingDetailDto>> RemovePoster(Guid id, CancellationToken ct) =>
+        Ok(await _trainings.RemovePosterAsync(id, ct));
+
     [HttpGet("mine")]
     [Authorize]
     [ProducesResponseType(typeof(IReadOnlyList<MyTrainingDto>), StatusCodes.Status200OK)]

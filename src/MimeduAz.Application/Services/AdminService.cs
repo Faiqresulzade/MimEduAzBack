@@ -18,16 +18,42 @@ public sealed class AdminService : IAdminService
 {
     private readonly IApplicationDbContext _db;
     private readonly CommissionOptions _commission;
+    private readonly IFileStorageService _files;
     private readonly ILogger<AdminService> _logger;
 
     public AdminService(
         IApplicationDbContext db,
         IOptions<CommissionOptions> commission,
+        IFileStorageService files,
         ILogger<AdminService> logger)
     {
         _db = db;
         _commission = commission.Value;
+        _files = files;
         _logger = logger;
+    }
+
+    public async Task<StoredFile> GetResourceFileAsync(Guid resourceId, CancellationToken ct)
+    {
+        var resource = await _db.Resources
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == resourceId, ct)
+            ?? throw NotFoundException.For("Resurs", resourceId);
+
+        if (string.IsNullOrWhiteSpace(resource.FilePath))
+        {
+            throw new NotFoundException("Bu resurs link əsaslıdır — faylı yoxdur.");
+        }
+
+        try
+        {
+            var stream = await _files.GetAsync(resource.FilePath, ct);
+            return new StoredFile(stream, resource.OriginalFileName ?? Path.GetFileName(resource.FilePath));
+        }
+        catch (FileNotFoundException)
+        {
+            throw new NotFoundException("Fayl serverdə tapılmadı. Müəllifdən faylı yenidən yükləməsini istəyin.");
+        }
     }
 
     /// <summary>
@@ -311,8 +337,9 @@ public sealed class AdminService : IAdminService
             .Select(g => new
             {
                 Total = g.Count(),
-                Live = g.Count(t => t.Format == TrainingFormat.Live),
                 Online = g.Count(t => t.Format == TrainingFormat.Online),
+                // Hibrid təlimlər əyani hissəyə görə "canlı" sayına daxil edilir.
+                Live = g.Count(t => t.Format == TrainingFormat.Live || t.Format == TrainingFormat.Hybrid),
                 Video = g.Count(t => t.Format == TrainingFormat.Video)
             })
             .FirstOrDefaultAsync(ct);

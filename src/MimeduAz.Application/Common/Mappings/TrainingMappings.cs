@@ -17,7 +17,8 @@ public static class TrainingMappings
         seatsTaken,
         t.SeatLimit.HasValue ? Math.Max(0, t.SeatLimit.Value - seatsTaken) : null,
         lessonCount,
-        t.CreatedAt);
+        t.CreatedAt,
+        PosterUrl(t));
 
     public static TrainingDetailDto ToDetailDto(
         this Training t, int seatsTaken, int lessonCount, bool isEnrolled) => new(
@@ -37,5 +38,9 @@ public static class TrainingMappings
             .ToList(),
         lessonCount,
         isEnrolled,
-        t.CreatedAt);
+        t.CreatedAt,
+        PosterUrl(t));
+
+    private static string? PosterUrl(Training t) =>
+        string.IsNullOrWhiteSpace(t.PosterPath) ? null : "/" + t.PosterPath.TrimStart('/');
 }

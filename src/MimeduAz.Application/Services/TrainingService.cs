@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using MimeduAz.Application.Common.Options;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Mappings;
@@ -15,19 +17,108 @@ public sealed class TrainingService : ITrainingService
 
     private readonly IApplicationDbContext _db;
     private readonly ICurrentUserService _currentUser;
+    private const string PosterFolder = "uploads/trainings";
+
     private readonly ICertificateService _certificates;
+    private readonly IFileStorageService _files;
+    private readonly FileStorageOptions _storage;
     private readonly ILogger<TrainingService> _logger;
 
     public TrainingService(
         IApplicationDbContext db,
         ICurrentUserService currentUser,
         ICertificateService certificates,
+        IFileStorageService files,
+        IOptions<FileStorageOptions> storage,
         ILogger<TrainingService> logger)
     {
         _db = db;
         _currentUser = currentUser;
         _certificates = certificates;
+        _files = files;
+        _storage = storage.Value;
         _logger = logger;
+    }
+
+    public async Task<TrainingDetailDto> SetPosterAsync(Guid id, TrainingPosterUpload poster, CancellationToken ct)
+    {
+        ValidatePoster(poster);
+
+        var training = await _db.Trainings
+            .Include(t => t.SyllabusItems)
+            .FirstOrDefaultAsync(t => t.Id == id, ct)
+            ?? throw NotFoundException.For("Təlim", id);
+
+        var oldPath = training.PosterPath;
+        training.PosterPath = await _files.SaveAsync(poster.Content, poster.FileName, ct, PosterFolder);
+        await _db.SaveChangesAsync(ct);
+
+        await DeleteFileQuietlyAsync(oldPath, ct);
+        _logger.LogInformation("Təlim posteri yükləndi. TrainingId: {TrainingId}", id);
+
+        return await ToDetailAsync(training, ct);
+    }
+
+    public async Task<TrainingDetailDto> RemovePosterAsync(Guid id, CancellationToken ct)
+    {
+        var training = await _db.Trainings
+            .Include(t => t.SyllabusItems)
+            .FirstOrDefaultAsync(t => t.Id == id, ct)
+            ?? throw NotFoundException.For("Təlim", id);
+
+        var oldPath = training.PosterPath;
+        training.PosterPath = null;
+        await _db.SaveChangesAsync(ct);
+
+        await DeleteFileQuietlyAsync(oldPath, ct);
+        return await ToDetailAsync(training, ct);
+    }
+
+    private async Task<TrainingDetailDto> ToDetailAsync(Training training, CancellationToken ct)
+    {
+        var seatsTaken = await _db.Enrollments.CountAsync(e => e.TrainingId == training.Id, ct);
+        var lessonCount = await _db.TrainingLessons.CountAsync(l => l.TrainingId == training.Id, ct);
+        return training.ToDetailDto(seatsTaken, lessonCount, isEnrolled: false);
+    }
+
+    private void ValidatePoster(TrainingPosterUpload poster)
+    {
+        if (poster.Length <= 0)
+        {
+            throw new ValidationFailedException("file", "Şəkil boşdur.");
+        }
+
+        if (poster.Length > _storage.MaxImageSizeBytes)
+        {
+            var limitMb = _storage.MaxImageSizeBytes / (1024 * 1024);
+            throw new ValidationFailedException("file", $"Şəklin ölçüsü {limitMb} MB-dan çox ola bilməz.");
+        }
+
+        var extension = Path.GetExtension(poster.FileName);
+        if (string.IsNullOrWhiteSpace(extension)
+            || !_storage.AllowedImageExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            var allowed = string.Join(", ", _storage.AllowedImageExtensions);
+            throw new ValidationFailedException("file", $"Yalnız bu formatlar qəbul olunur: {allowed}.");
+        }
+    }
+
+    /// <summary>Köhnə faylın qalması əsas əməliyyatı pozmamalıdır — xəta yalnız qeyd olunur.</summary>
+    private async Task DeleteFileQuietlyAsync(string? path, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            await _files.DeleteAsync(path, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Poster faylı silinmədi: {Path}", path);
+        }
     }
 
     public async Task<IReadOnlyList<TrainingDto>> GetAsync(CancellationToken ct)
@@ -190,6 +281,7 @@ public sealed class TrainingService : ITrainingService
 
         _db.Trainings.Remove(training);
         await _db.SaveChangesAsync(ct);
+        await DeleteFileQuietlyAsync(training.PosterPath, ct);
 
         _logger.LogInformation(
             "Təlim silindi. TrainingId: {TrainingId}, Səbətdən silinən sətir: {CartItems}",

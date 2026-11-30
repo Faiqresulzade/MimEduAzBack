@@ -33,6 +33,7 @@
     <!-- Sertifikat renderi üçün şriftlər. Sistem şriftlərinə güvənmirik:
          Linux konteynerində şrift yoxdur, Windows şriftlərini isə paylamaq olmaz. -->
     <EmbeddedResource Include="Certificates\Fonts\*.ttf" />
+    <EmbeddedResource Include="Certificates/Assets/*.png" />
   </ItemGroup>
 
 </Project>
