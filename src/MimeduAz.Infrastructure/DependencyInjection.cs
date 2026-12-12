@@ -96,6 +96,14 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds + 15);
         });
 
+        // KSQ köməkçi AI sorğuları (açar, həll, meyar, ballama): hər sorğunun öz vaxt limiti var (≤170 s).
+        services.AddHttpClient<IKsqAiClient, OpenRouterKsqAiClient>((sp, client) =>
+        {
+            var options = sp.GetRequiredService<IOptions<OpenRouterOptions>>().Value;
+            client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(200);
+        });
+
         // AzeriCard: server-server sorğular (tamamlama, status, qaytarma) üçün HttpClient.
         services.AddHttpClient<IPaymentGateway, AzeriCardGateway>();
 

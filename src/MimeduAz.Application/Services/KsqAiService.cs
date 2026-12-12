@@ -1,0 +1,198 @@
+using Microsoft.Extensions.Options;
+using MimeduAz.Application.Common.Exceptions;
+using MimeduAz.Application.Common.Interfaces;
+using MimeduAz.Application.Common.Options;
+using MimeduAz.Application.Common.Utilities;
+
+namespace MimeduAz.Application.Services;
+
+/// <summary>Controller-dən gələn fayl (şəkil). Axın yalnız sorğu boyu açıqdır.</summary>
+public sealed record KsqUpload(Stream Content, string ContentType, long Length);
+
+/// <summary>Açıq sualın AI ilə ballanması üçün məlumat.</summary>
+public sealed record KsqGradeInput(int QuestionNo, decimal MaxPoints, string? Sual, string Meyar, string? Cavab);
+
+/// <summary>
+/// KSQ alətinin AI köməkçiləri. Hər metod modelin JSON cavabını olduğu kimi qaytarır
+/// (frontend onu artifaktdakı kimi yoxlayıb tətbiq edir). Şəkillər saxlanmır.
+/// Limit kart oxuma ilə ortaqdır (dəqiqədə / sutkada).
+/// </summary>
+public interface IKsqAiService
+{
+    /// <param name="mode"><c>extract</c> — sənəddəki açarı oxu; <c>solve</c> — sualları özün həll et.</param>
+    Task<string> ExtractKeyAsync(string mode, IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct);
+
+    Task<string> ReadCriteriaAsync(IReadOnlyList<KsqUpload> images, int questionNo, decimal maxPoints, CancellationToken ct);
+
+    Task<string> GradeOpenAsync(IReadOnlyList<KsqUpload> images, KsqGradeInput input, CancellationToken ct);
+
+    Task<string> ReadStandardsAsync(IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct);
+}
+
+public sealed class KsqAiService : IKsqAiService
+{
+    public const int MaxImages = 10;
+    public const int MaxTextLength = 80_000;
+
+    private static readonly string[] AllowedImageTypes = { "image/jpeg", "image/png", "image/webp" };
+
+    private readonly IKsqAiClient _client;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IKsqScanRateLimiter _rateLimiter;
+    private readonly KsqOptions _options;
+
+    public KsqAiService(
+        IKsqAiClient client,
+        ICurrentUserService currentUser,
+        IKsqScanRateLimiter rateLimiter,
+        IOptions<KsqOptions> options)
+    {
+        _client = client;
+        _currentUser = currentUser;
+        _rateLimiter = rateLimiter;
+        _options = options.Value;
+    }
+
+    public async Task<string> ExtractKeyAsync(
+        string mode, IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct)
+    {
+        var solve = string.Equals(mode?.Trim(), "solve", StringComparison.OrdinalIgnoreCase);
+        if (!solve && !string.Equals(mode?.Trim(), "extract", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ValidationFailedException("mode", "Rejim \"extract\" və ya \"solve\" olmalıdır.");
+        }
+
+        var cleanText = CleanText(text);
+        var files = await ReadImagesAsync(images, allowEmpty: cleanText is not null, ct);
+
+        var prompt = solve
+            ? KsqAiPrompts.Solve(KsqAiPrompts.Source(files.Count, cleanText is not null))
+            : KsqAiPrompts.Key(KsqAiPrompts.Source(files.Count, cleanText is not null));
+
+        if (cleanText is not null)
+        {
+            prompt += "\n\n---\n" + cleanText;
+        }
+
+        // Həll daha uzun çəkir və daha uzun cavab yazır.
+        return await _client.CompleteJsonAsync(prompt, files, solve ? 12_000 : 8_000, solve ? 170 : 120, ct);
+    }
+
+    public async Task<string> ReadCriteriaAsync(
+        IReadOnlyList<KsqUpload> images, int questionNo, decimal maxPoints, CancellationToken ct)
+    {
+        ValidateQuestion(questionNo, maxPoints);
+        var files = await ReadImagesAsync(images, allowEmpty: false, ct);
+
+        return await _client.CompleteJsonAsync(
+            KsqAiPrompts.Criteria(questionNo, maxPoints, files.Count), files, 3_000, 90, ct);
+    }
+
+    public async Task<string> GradeOpenAsync(
+        IReadOnlyList<KsqUpload> images, KsqGradeInput input, CancellationToken ct)
+    {
+        ValidateQuestion(input.QuestionNo, input.MaxPoints);
+
+        if (string.IsNullOrWhiteSpace(input.Meyar))
+        {
+            throw new ValidationFailedException("meyar", "Bu sualın meyarı daxil edilməyib.");
+        }
+
+        if (input.Meyar.Length > 4000 || (input.Sual?.Length ?? 0) > 4000 || (input.Cavab?.Length ?? 0) > 6000)
+        {
+            throw new ValidationFailedException("meyar", "Sualın mətni, meyarı və ya həlli çox uzundur.");
+        }
+
+        var files = await ReadImagesAsync(images, allowEmpty: false, ct);
+
+        return await _client.CompleteJsonAsync(KsqAiPrompts.Grade(input), files, 4_000, 120, ct);
+    }
+
+    public async Task<string> ReadStandardsAsync(IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct)
+    {
+        var cleanText = CleanText(text);
+        var files = await ReadImagesAsync(images, allowEmpty: cleanText is not null, ct);
+
+        var prompt = KsqAiPrompts.Standards(files.Count > 0, cleanText is not null);
+        if (cleanText is not null)
+        {
+            prompt += "\n\n---\n" + cleanText;
+        }
+
+        return await _client.CompleteJsonAsync(prompt, files, 3_000, 90, ct);
+    }
+
+    // ------------------------------------------------------------ köməkçilər
+
+    private static void ValidateQuestion(int questionNo, decimal maxPoints)
+    {
+        if (questionNo is < 1 or > KsqScoring.MaxClosed + KsqScoring.MaxOpen)
+        {
+            throw new ValidationFailedException("questionNo", "Sualın nömrəsi düzgün deyil.");
+        }
+
+        if (maxPoints is < 0 or > 100)
+        {
+            throw new ValidationFailedException("maxPoints", "Sualın balı 0-100 aralığında olmalıdır.");
+        }
+    }
+
+    private static string? CleanText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        if (text.Length > MaxTextLength)
+        {
+            throw new ValidationFailedException("text", "Faylın mətni çox uzundur.");
+        }
+
+        return text.Trim();
+    }
+
+    private async Task<List<KsqAiImage>> ReadImagesAsync(
+        IReadOnlyList<KsqUpload> images, bool allowEmpty, CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+
+        if (images.Count == 0 && !allowEmpty)
+        {
+            throw new ValidationFailedException("images", "Ən azı bir şəkil seçin.");
+        }
+
+        if (images.Count > MaxImages)
+        {
+            throw new ValidationFailedException("images", $"Bir dəfəyə ən çox {MaxImages} şəkil göndərmək olar.");
+        }
+
+        foreach (var image in images)
+        {
+            var type = image.ContentType.Split(';')[0].Trim().ToLowerInvariant();
+            if (!AllowedImageTypes.Contains(type))
+            {
+                throw new ValidationFailedException("images", "Yalnız JPEG, PNG və ya WEBP şəkil qəbul olunur.");
+            }
+
+            if (image.Length <= 0 || image.Length > _options.MaxImageBytes)
+            {
+                throw new ValidationFailedException(
+                    "images", $"Şəklin ölçüsü {_options.MaxImageBytes / (1024 * 1024)} MB-dan çox ola bilməz.");
+            }
+        }
+
+        // Limit yoxlanılandan sonra oxunur — limit dolubsa şəkillər yaddaşa yüklənmir.
+        _rateLimiter.Acquire(userId);
+
+        var result = new List<KsqAiImage>(images.Count);
+        foreach (var image in images)
+        {
+            using var buffer = new MemoryStream((int)image.Length);
+            await image.Content.CopyToAsync(buffer, ct);
+            result.Add(new KsqAiImage(buffer.ToArray(), image.ContentType.Split(';')[0].Trim().ToLowerInvariant()));
+        }
+
+        return result;
+    }
+}

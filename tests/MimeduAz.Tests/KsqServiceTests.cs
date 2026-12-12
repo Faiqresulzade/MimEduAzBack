@@ -348,9 +348,194 @@ public sealed class KsqServiceTests
         result.Variant.Should().Be("B");
         result.Kod.Should().Be("1234");
         result.Cavablar.Should().Equal("A", "B", null, null, null);
-        result.AciqCavablar.Should().Equal("12", null);
-        result.Unsure.Should().Equal(3, 4);
+        // Açıq sual — müəllimin yazdığı bal; köhnə mətn sahəsi boşdur.
+        result.AciqBal.Should().Equal(12m, null);
+        result.AciqCavablar.Should().Equal(null, null);
+        // "X" (iki işarə), null (görünmür) və çatışmayan sətir şübhəlidir.
+        result.Unsure.Should().Equal(3, 4, 5);
+        result.Bos.Should().BeEmpty();
         result.Qeyd.Should().BeNull();
+    }
+
+    [Fact]
+    public void Parser_marks_dash_as_blank_not_unsure()
+    {
+        const string content = """
+            {"ad":null,"variant":null,"kod":null,"cavablar":["A","-","boş","X"],"aciq":["7,5"],"eminlik":"yüksək","qeyd":""}
+            """;
+
+        var result = KsqCardResponseParser.TryParse(content, closedCount: 4, openCount: 1)!;
+
+        result.Cavablar.Should().Equal("A", null, null, null);
+        result.Bos.Should().Equal(2, 3);
+        result.Unsure.Should().Equal(4);
+        result.AciqBal.Should().Equal(7.5m);
+        result.Eminlik.Should().Be("yüksək");
+    }
+
+    [Theory]
+    [InlineData("```json\n{\"a\":1}\n```", "{\"a\":1}")]
+    [InlineData("Cavab: {\"variantlar\":[]} son", "{\"variantlar\":[]}")]
+    [InlineData("[1,2]", null)]
+    [InlineData("{ json deyil }", null)]
+    [InlineData(null, null)]
+    public void Ai_client_extracts_only_valid_json_objects(string? content, string? expected) =>
+        OpenRouterKsqAiClient.ExtractJsonObject(content).Should().Be(expected);
+
+    // ------------------------------------------------------------ Standartlar, meyar, profil
+
+    [Fact]
+    public async Task Test_keeps_standards_and_open_questions_when_old_client_omits_them()
+    {
+        await using var db = TestHarness.CreateDb();
+        var sut = CreateSut(db, TeacherId);
+
+        var request = ReadyRequest("KSQ-1");
+        request.ClosedStandards = Enumerable.Range(1, Closed15.Length).Select(i => (string?)$"1.{i}").ToList();
+        request.OpenStandards = new List<string?> { "2.1.1" };
+        request.OpenQuestions = new List<KsqOpenQuestionDto> { new() { Meyar = "1) Tənlik — 20 bal", Sual = "Həll edin" } };
+        request.Fenn = "Kimya";
+        request.KsqNo = "2";
+        var created = await sut.CreateTestAsync(request, CancellationToken.None);
+
+        // Köhnə mobil versiya yeni sahələri göndərmir.
+        var updated = await sut.UpdateTestAsync(created.Id, ReadyRequest("KSQ-1 yeni"), CancellationToken.None);
+
+        updated.Name.Should().Be("KSQ-1 yeni");
+        updated.ClosedStandards.Should().HaveCount(Closed15.Length).And.StartWith("1.1");
+        updated.OpenStandards.Should().Equal("2.1.1");
+        updated.OpenQuestions.Single().Meyar.Should().Be("1) Tənlik — 20 bal");
+        updated.Fenn.Should().Be("Kimya");
+        updated.KsqNo.Should().Be("2");
+    }
+
+    [Fact]
+    public async Task Test_lists_are_padded_to_question_count_for_old_tests()
+    {
+        await using var db = TestHarness.CreateDb();
+        var sut = CreateSut(db, TeacherId);
+
+        var created = await sut.CreateTestAsync(ReadyRequest("Köhnə"), CancellationToken.None);
+
+        created.ClosedStandards.Should().HaveCount(Closed15.Length).And.OnlyContain(s => s == string.Empty);
+        created.OpenQuestions.Should().HaveCount(Open15.Length);
+        created.OpenQuestions[0].Meyar.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AssignClass_updates_only_results_without_class_of_that_test()
+    {
+        await using var db = TestHarness.CreateDb();
+        var sut = CreateSut(db, TeacherId);
+        var test = await sut.CreateTestAsync(ReadyRequest("T"), CancellationToken.None);
+        var other = await sut.CreateTestAsync(ReadyRequest("Başqa"), CancellationToken.None);
+
+        await sut.SaveResultAsync(Result(test.Id, ""), CancellationToken.None);
+        await sut.SaveResultAsync(Result(test.Id, ""), CancellationToken.None);
+        await sut.SaveResultAsync(Result(test.Id, "9A"), CancellationToken.None);
+        await sut.SaveResultAsync(Result(other.Id, ""), CancellationToken.None);
+
+        var assigned = await sut.AssignClassAsync(new AssignKsqClassRequest { TestId = test.Id, Sinif = " 9B " }, CancellationToken.None);
+
+        assigned.Updated.Should().Be(2);
+        var list = await sut.GetResultsAsync(test.Id, null, CancellationToken.None);
+        list.Items.Select(r => r.Sinif).Should().BeEquivalentTo(new[] { "9B", "9B", "9A" });
+        (await sut.GetResultsAsync(other.Id, null, CancellationToken.None)).Items.Single().Sinif.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Profile_is_saved_per_teacher()
+    {
+        await using var db = TestHarness.CreateDb();
+        var sut = CreateSut(db, TeacherId);
+
+        (await sut.GetProfileAsync(CancellationToken.None)).School.Should().BeEmpty();
+
+        await sut.SaveProfileAsync(new SaveKsqProfileRequest
+        {
+            School = " 215 nömrəli məktəb ",
+            Teacher = "Vəfa Kərimli",
+            ClassSizes = new List<KsqClassSizeDto> { new() { Sinif = "9A", Count = 25 }, new() { Sinif = "", Count = 3 } }
+        }, CancellationToken.None);
+
+        var profile = await sut.GetProfileAsync(CancellationToken.None);
+        profile.School.Should().Be("215 nömrəli məktəb");
+        profile.ClassSizes.Should().ContainSingle(c => c.Sinif == "9A" && c.Count == 25);
+
+        (await CreateSut(db, OtherTeacherId).GetProfileAsync(CancellationToken.None)).Teacher.Should().BeEmpty();
+    }
+
+    // ------------------------------------------------------------ AI köməkçiləri
+
+    [Fact]
+    public async Task Ai_solve_sends_solve_prompt_with_docx_text_and_counts_toward_limit()
+    {
+        var client = new FakeAiClient();
+        var limiter = new KsqScanRateLimiter(
+            Options.Create(new KsqOptions { ScansPerMinute = 1, ScansPerDay = 100 }), TimeProvider.System);
+        var sut = new KsqAiService(client, new FakeCurrentUserService(TeacherId), limiter, Options.Create(new KsqOptions()));
+
+        var json = await sut.ExtractKeyAsync("solve", Array.Empty<KsqUpload>(), "1. H2O nədir? A) su", CancellationToken.None);
+
+        json.Should().Be("{}");
+        client.LastPrompt.Should().Contain("you must SOLVE it").And.Contain("H2O nədir?");
+        client.LastImages.Should().Be(0);
+
+        var again = () => sut.ExtractKeyAsync("extract", Array.Empty<KsqUpload>(), "mətn", CancellationToken.None);
+        await again.Should().ThrowAsync<TooManyRequestsException>();
+    }
+
+    [Fact]
+    public async Task Ai_rejects_bad_input()
+    {
+        var sut = new KsqAiService(new FakeAiClient(), new FakeCurrentUserService(TeacherId),
+            new KsqScanRateLimiter(Options.Create(new KsqOptions()), TimeProvider.System), Options.Create(new KsqOptions()));
+
+        await sut.Invoking(s => s.ExtractKeyAsync("guess", Array.Empty<KsqUpload>(), "x", CancellationToken.None))
+            .Should().ThrowAsync<ValidationFailedException>();
+        await sut.Invoking(s => s.ExtractKeyAsync("extract", Array.Empty<KsqUpload>(), null, CancellationToken.None))
+            .Should().ThrowAsync<ValidationFailedException>();
+        await sut.Invoking(s => s.ReadCriteriaAsync(Array.Empty<KsqUpload>(), 15, 20, CancellationToken.None))
+            .Should().ThrowAsync<ValidationFailedException>();
+
+        var pdf = new KsqUpload(new MemoryStream(new byte[] { 1 }), "application/pdf", 1);
+        await sut.Invoking(s => s.GradeOpenAsync(new[] { pdf }, new KsqGradeInput(15, 20, null, "1) x — 20 bal", null), CancellationToken.None))
+            .Should().ThrowAsync<ValidationFailedException>();
+        await sut.Invoking(s => s.GradeOpenAsync(new[] { Png() }, new KsqGradeInput(15, 20, null, " ", null), CancellationToken.None))
+            .Should().ThrowAsync<ValidationFailedException>();
+    }
+
+    [Fact]
+    public async Task Ai_grade_prompt_contains_criteria_and_model_answer()
+    {
+        var client = new FakeAiClient();
+        var sut = new KsqAiService(client, new FakeCurrentUserService(TeacherId),
+            new KsqScanRateLimiter(Options.Create(new KsqOptions()), TimeProvider.System), Options.Create(new KsqOptions()));
+
+        await sut.GradeOpenAsync(new[] { Png(), Png() },
+            new KsqGradeInput(15, 20, "Kütləni tapın", "1) Tənlik — 6 bal\n2) Hesablama — 14 bal", "m = 4 q"), CancellationToken.None);
+
+        client.LastImages.Should().Be(2);
+        client.LastPrompt.Should().Contain("Question number: 15. Maximum points: 20.")
+            .And.Contain("1) Tənlik — 6 bal")
+            .And.Contain("m = 4 q")
+            .And.Contain("Kütləni tapın");
+    }
+
+    private static KsqUpload Png() => new(new MemoryStream(new byte[] { 137, 80, 78, 71 }), "image/png", 4);
+
+    private sealed class FakeAiClient : IKsqAiClient
+    {
+        public string LastPrompt { get; private set; } = string.Empty;
+        public int LastImages { get; private set; }
+
+        public Task<string> CompleteJsonAsync(
+            string prompt, IReadOnlyList<KsqAiImage> images, int maxTokens, int timeoutSeconds, CancellationToken ct)
+        {
+            LastPrompt = prompt;
+            LastImages = images.Count;
+            return Task.FromResult("{}");
+        }
     }
 
     [Theory]

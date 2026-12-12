@@ -17,6 +17,12 @@ public interface IKsqService
     Task<IReadOnlyList<KsqResultDto>> SaveResultsAsync(SaveKsqResultsBulkRequest request, CancellationToken ct);
     Task DeleteResultAsync(Guid id, CancellationToken ct);
 
+    /// <summary>Testin sinif yazılmamış nəticələrini verilən sinfə aid edir.</summary>
+    Task<AssignKsqClassResultDto> AssignClassAsync(AssignKsqClassRequest request, CancellationToken ct);
+
+    Task<KsqProfileDto> GetProfileAsync(CancellationToken ct);
+    Task<KsqProfileDto> SaveProfileAsync(SaveKsqProfileRequest request, CancellationToken ct);
+
     /// <summary>Kart şəklini AI ilə oxuyur. Şəkil heç yerdə saxlanmır.</summary>
     Task<KsqScanResultDto> ScanAsync(
         Stream image, string contentType, long length, int closedCount, int openCount, CancellationToken ct);

@@ -18,6 +18,11 @@ public sealed class KsqTestConfiguration : IEntityTypeConfiguration<KsqTest>
         builder.Property(t => t.OpenPoints).HasJsonConversion();
         builder.Property(t => t.KeyA).HasJsonConversion();
         builder.Property(t => t.KeyB).HasJsonConversion();
+        builder.Property(t => t.ClosedStandards).HasJsonConversion().HasDefaultValueSql("'[]'::jsonb");
+        builder.Property(t => t.OpenStandards).HasJsonConversion().HasDefaultValueSql("'[]'::jsonb");
+        builder.Property(t => t.OpenQuestions).HasJsonConversion().HasDefaultValueSql("'[]'::jsonb");
+        builder.Property(t => t.Fenn).IsRequired().HasMaxLength(100).HasDefaultValue(string.Empty);
+        builder.Property(t => t.KsqNo).IsRequired().HasMaxLength(20).HasDefaultValue(string.Empty);
 
         builder.HasOne(t => t.User)
             .WithMany()
@@ -60,6 +65,24 @@ public sealed class KsqResultConfiguration : IEntityTypeConfiguration<KsqResult>
 
         // Nəticələr səhifəsinin filtri: istifadəçi + test + sinif.
         builder.HasIndex(r => new { r.UserId, r.TestId, r.Sinif });
+    }
+}
+
+public sealed class KsqProfileConfiguration : IEntityTypeConfiguration<KsqProfile>
+{
+    public void Configure(EntityTypeBuilder<KsqProfile> builder)
+    {
+        builder.ToTable("ksq_profiles");
+        builder.HasKey(p => p.UserId);
+
+        builder.Property(p => p.School).IsRequired().HasMaxLength(300);
+        builder.Property(p => p.Teacher).IsRequired().HasMaxLength(200);
+        builder.Property(p => p.ClassSizes).HasJsonConversion();
+
+        builder.HasOne(p => p.User)
+            .WithMany()
+            .HasForeignKey(p => p.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 

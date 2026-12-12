@@ -1,0 +1,102 @@
+using System.Globalization;
+
+namespace MimeduAz.Application.Services;
+
+/// <summary>
+/// KSQ AI köməkçilərinin təlimatları. Mətnlər claude.ai-dəki "KSQ Cavab Kartı Yoxlama" artifaktı ilə eynidir —
+/// frontend cavabı həmin JSON formatında gözləyir.
+/// </summary>
+public static class KsqAiPrompts
+{
+    /// <summary>Sənədin mənbəyinin təsviri: şəkillər, Word mətni və ya hər ikisi.</summary>
+    public static string Source(int imageCount, bool hasText)
+    {
+        if (imageCount == 0)
+        {
+            return "the full text of a Word file (tables shown as | cell | cell | rows)";
+        }
+
+        var photos = imageCount == 1 ? "a photo of a page" : $"photos of {imageCount} page(s), in order";
+        return hasText ? photos + " plus the text of a Word file" : photos;
+    }
+
+    public static string Key(string source) => $$"""
+        Below is {{source}} of a school test (KSQ — kiçik summativ qiymətləndirmə, Azerbaijan), in Azerbaijani or Russian.
+        Find the TEACHER'S ANSWER KEY: a section or table titled e.g. "Açar", "Cavab açarı", "Düzgün cavablar", "Cavablar", "Ключ", "Ответы", listing question numbers with the correct letter A–E.
+        IGNORE the student answer card ("cavab kartı"/"бланк ответов") — it prints every letter A B C D E for each question and contains no answers. Do not guess answers by solving the questions.
+        Also find, if the document states them: the test title, which variant this is (A or B), the closed (multiple-choice) questions and the open questions, and the points ("bal", "bal bölgüsü", "баллы") for each question.
+        If the document contains keys for BOTH variants, return both.
+        Reply with ONLY this JSON:
+        {"variantlar":[{"ad": string|null, "variant": "A"|"B"|null, "qapali":[{"n": number, "cavab": "A"|"B"|"C"|"D"|"E"|null, "bal": number|null, "standart": string|null}], "aciq":[{"n": number, "bal": number|null, "standart": string|null, "sual": string|null, "meyar": string|null, "cavab": string|null}]}], "qeyd": "short note in Azerbaijani, or empty string"}
+        For open questions: "sual" = the question text as printed; "meyar" = its assessment criteria ("meyar", "qiymətləndirmə meyarı", "критерии") with the points of each criterion, one per line like "1) ... — 6 bal"; "cavab" = the correct answer or model solution ONLY if the teacher's key prints it, else null.
+        "standart" is the curriculum standard code printed next to that question (e.g. "1.1.2"), or null.
+        List every closed question in order. Use null where something is not stated.
+        """;
+
+    public static string Solve(string source) => $$"""
+        You are an experienced school teacher in Azerbaijan. Below is {{source}} of a test (KSQ) in chemistry or another school subject, in Azerbaijani or Russian. There is NO answer key — you must SOLVE it.
+        For every closed (multiple-choice) question, work it out carefully and pick the ONE correct option A–E. Follow the school curriculum and the conventions of Azerbaijani textbooks. Use the data given in the question (e.g. relative atomic masses); if none is given, use standard rounded school values.
+        Rate your confidence per question: "yüksək" when you are sure, "orta" when the question or a figure is partly unclear, "aşağı" when the image is unreadable, a needed picture/table is missing, or the question seems to have no correct option or more than one.
+        Also note the test title, the variant (A or B) if printed, the open (written) questions by number, and the points (bal) per question if printed. Do not solve open questions.
+        Reply with ONLY this JSON:
+        {"variantlar":[{"ad": string|null, "variant": "A"|"B"|null, "qapali":[{"n": number, "cavab": "A"|"B"|"C"|"D"|"E"|null, "bal": number|null, "eminlik": "yüksək"|"orta"|"aşağı", "standart": string|null}], "aciq":[{"n": number, "bal": number|null, "standart": string|null, "sual": string|null, "meyar": string|null, "cavab": string|null}]}], "qeyd": "short note in Azerbaijani (e.g. which pages/questions were cut off), or empty string"}
+        For open questions: "sual" = the question text; "meyar" = its printed assessment criteria with points per criterion, one per line like "1) ... — 6 bal" (null if none printed); "cavab" = YOUR OWN short worked solution with the final answer, written in Azerbaijani.
+        List every closed question in order; use null for an answer only if the question is unreadable.
+        """;
+
+    public static string Criteria(int questionNo, decimal maxPoints, int imageCount) => $$"""
+        Below {{(imageCount > 1 ? "are photos" : "is a photo")}} of the assessment criteria ("meyar", "qiymətləndirmə meyarları", "критерии оценивания") for open question {{questionNo}} of a school test (KSQ, Azerbaijan). Maximum points for this question: {{Num(maxPoints)}}.
+        Copy faithfully, in the original language (Azerbaijani or Russian):
+        - "meyar": every criterion with its points, one per line, like "1) Reaksiya tənliyini düzgün yazır — 6 bal". If the table gives levels (e.g. full / partial / none) keep them on the criterion's line.
+        - "sual": the question text, if it is visible in the photo, else null.
+        - "cavab": the correct answer or model solution, ONLY if it is printed, else null. Do not solve the question.
+        - "cem": the sum of the criteria points, a number.
+        Write chemical formulas as they are printed. Do not invent criteria that are not in the photo.
+        Reply with ONLY this JSON: {"meyar": string|null, "sual": string|null, "cavab": string|null, "cem": number|null, "qeyd": "short note in Azerbaijani, or empty string"}
+        """;
+
+    public static string Grade(KsqGradeInput input)
+    {
+        var no = input.QuestionNo;
+        var question = string.IsNullOrWhiteSpace(input.Sual)
+            ? $"The question text is printed on the sheet next to number {no}."
+            : "Question text: " + input.Sual.Trim();
+        var answer = string.IsNullOrWhiteSpace(input.Cavab)
+            ? "No model answer was given: first solve the question yourself carefully, then grade."
+            : "Correct answer / model solution from the teacher:\n" + input.Cavab.Trim();
+
+        return $$"""
+            You are an experienced, fair school teacher in Azerbaijan grading ONE open (written) question of a test (KSQ) from photo(s) of a student's work.
+            Question number: {{no}}. Maximum points: {{Num(input.MaxPoints)}}.
+            {{question}}
+            Assessment criteria (meyar) — award points ONLY according to these:
+            {{input.Meyar.Trim()}}
+            {{answer}}
+            Instructions:
+            - Find the student's handwritten answer to question {{no}} in the photo(s); it may be in Azerbaijani or Russian. Ignore other questions.
+            - Grade each criterion separately. Give partial points only where the criteria allow it. Never exceed a criterion's points or the maximum.
+            - Accept correct alternative methods and equivalent forms (another correct formula, equivalent units, reasonable rounding).
+            - A blank answer, or text only copied from the question, earns 0.
+            - If the student's answer to this question is not visible in the photos at all, set "tapildi": false and "bal": null.
+            - Be honest about uncertainty: illegible handwriting or ambiguous work means "eminlik": "aşağı".
+            Reply with ONLY this JSON:
+            {"tapildi": true|false, "oxunan": "short transcription of the student's answer, max 200 characters", "meyarlar": [{"meyar": "short criterion", "bal": number, "max": number, "izah": "one short sentence in Azerbaijani: why"}], "bal": number|null, "eminlik": "yüksək"|"orta"|"aşağı", "qeyd": "short note in Azerbaijani, or empty string"}
+            """;
+    }
+
+    public static string Standards(bool hasImages, bool hasText)
+    {
+        var source = hasImages
+            ? "a photo of a school test (KSQ, Azerbaijan)" + (hasText ? " plus the text of its Word file" : string.Empty)
+            : "the text of a school test (KSQ, Azerbaijan) Word file";
+
+        return $$"""
+            Below is {{source}}.
+            Next to each question a curriculum standard code is printed (e.g. "1.1.2", "2.1.1", sometimes "St. 1.2.1" or several codes). The header may also list all standards of the test.
+            For every question number, give the standard code(s) written next to THAT question. Do not guess codes that are not printed next to a question.
+            Reply with ONLY this JSON: {"suallar":[{"n": number, "standart": string|null}]}
+            """;
+    }
+
+    private static string Num(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

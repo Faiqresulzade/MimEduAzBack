@@ -38,6 +38,31 @@ public sealed class SaveKsqTestRequestValidator : AbstractValidator<SaveKsqTestR
 
         RuleForEach(x => x.KeyA).Must(BeLetterOrNull).WithMessage("Cavab A, B, C, D və ya E olmalıdır.");
         RuleForEach(x => x.KeyB).Must(BeLetterOrNull).WithMessage("Cavab A, B, C, D və ya E olmalıdır.");
+
+        RuleFor(x => x.ClosedStandards)
+            .Must(list => list is null || list.Count <= KsqScoring.MaxClosed)
+            .WithMessage("Standart siyahısı çox uzundur.");
+        RuleForEach(x => x.ClosedStandards)
+            .Must(v => v is null || v.Length <= 60).WithMessage("Standart 60 simvoldan uzun ola bilməz.");
+
+        RuleFor(x => x.OpenStandards)
+            .Must(list => list is null || list.Count <= KsqScoring.MaxOpen)
+            .WithMessage("Standart siyahısı çox uzundur.");
+        RuleForEach(x => x.OpenStandards)
+            .Must(v => v is null || v.Length <= 60).WithMessage("Standart 60 simvoldan uzun ola bilməz.");
+
+        RuleFor(x => x.OpenQuestions)
+            .Must(list => list is null || list.Count <= KsqScoring.MaxOpen)
+            .WithMessage($"Ən çox {KsqScoring.MaxOpen} açıq sual ola bilər.");
+        RuleForEach(x => x.OpenQuestions).ChildRules(q =>
+        {
+            q.RuleFor(o => o.Sual).MaximumLength(4000).WithMessage("Sualın mətni 4000 simvoldan uzun ola bilməz.");
+            q.RuleFor(o => o.Meyar).MaximumLength(4000).WithMessage("Meyar 4000 simvoldan uzun ola bilməz.");
+            q.RuleFor(o => o.Cavab).MaximumLength(6000).WithMessage("Həll 6000 simvoldan uzun ola bilməz.");
+        });
+
+        RuleFor(x => x.Fenn).MaximumLength(100).WithMessage("Fənn 100 simvoldan uzun ola bilməz.");
+        RuleFor(x => x.KsqNo).MaximumLength(20).WithMessage("KSQ nömrəsi 20 simvoldan uzun ola bilməz.");
     }
 
     internal static bool BeLetterOrNull(string? value) =>
@@ -82,5 +107,32 @@ public sealed class SaveKsqResultsBulkRequestValidator : AbstractValidator<SaveK
             .Must(items => items.Count <= 200).WithMessage("Bir dəfəyə ən çox 200 nəticə saxlamaq olar.");
 
         RuleForEach(x => x.Items).SetValidator(new SaveKsqResultRequestValidator());
+    }
+}
+
+public sealed class AssignKsqClassRequestValidator : AbstractValidator<AssignKsqClassRequest>
+{
+    public AssignKsqClassRequestValidator()
+    {
+        RuleFor(x => x.TestId).NotEmpty().WithMessage("Test seçilməyib.");
+        RuleFor(x => x.Sinif)
+            .NotEmpty().WithMessage("Sinfi yazın.")
+            .MaximumLength(20).WithMessage("Sinif 20 simvoldan uzun ola bilməz.");
+    }
+}
+
+public sealed class SaveKsqProfileRequestValidator : AbstractValidator<SaveKsqProfileRequest>
+{
+    public SaveKsqProfileRequestValidator()
+    {
+        RuleFor(x => x.School).MaximumLength(300).WithMessage("Məktəbin adı 300 simvoldan uzun ola bilməz.");
+        RuleFor(x => x.Teacher).MaximumLength(200).WithMessage("Müəllimin adı 200 simvoldan uzun ola bilməz.");
+        RuleFor(x => x.ClassSizes)
+            .Must(list => list.Count <= 100).WithMessage("Ən çox 100 sinif ola bilər.");
+        RuleForEach(x => x.ClassSizes).ChildRules(c =>
+        {
+            c.RuleFor(v => v.Sinif).MaximumLength(20).WithMessage("Sinif 20 simvoldan uzun ola bilməz.");
+            c.RuleFor(v => v.Count).InclusiveBetween(0, 200).WithMessage("Şagird sayı 0-200 aralığında olmalıdır.");
+        });
     }
 }

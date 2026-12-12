@@ -39,6 +39,7 @@ public interface IApplicationDbContext
     DbSet<RequestLog> RequestLogs { get; }
     DbSet<KsqTest> KsqTests { get; }
     DbSet<KsqResult> KsqResults { get; }
+    DbSet<KsqProfile> KsqProfiles { get; }
     DbSet<PaymentLog> PaymentLogs { get; }
     DbSet<PayoutRequest> PayoutRequests { get; }
 

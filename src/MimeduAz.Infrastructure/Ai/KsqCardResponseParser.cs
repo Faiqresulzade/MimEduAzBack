@@ -35,13 +35,48 @@ public static class KsqCardResponseParser
                 return null;
             }
 
-            var cavablar = KsqScoring.Normalize(
-                ReadArray(root, "cavablar").Select(KsqScoring.NormalizeLetter), closedCount, null);
+            // "-" — şagird boş buraxıb (normaldır, 0 bal); "X" və ya oxunmayan — şübhəli; null — sətir görünmür.
+            var raw = KsqScoring.Normalize(ReadArray(root, "cavablar"), closedCount, null)
+                .Select(v => v?.Trim().ToUpperInvariant())
+                .ToList();
 
-            var aciq = KsqScoring.Normalize(
-                ReadArray(root, "aciq").Select(v => Clean(v, 500)), openCount, null);
+            var bos = new List<int>();
+            var unsureFromMarks = new List<int>();
+            var cavablar = new List<string?>(closedCount);
+            for (var i = 0; i < raw.Count; i++)
+            {
+                var value = raw[i];
+                var letter = KsqScoring.NormalizeLetter(value);
+                cavablar.Add(letter);
 
-            var unsure = ReadUnsure(root, closedCount + openCount);
+                if (letter is not null)
+                {
+                    continue;
+                }
+
+                if (value is "-" or "—" or "–" or "BOŞ")
+                {
+                    bos.Add(i + 1);
+                }
+                else
+                {
+                    unsureFromMarks.Add(i + 1);
+                }
+            }
+
+            // Açıq suallar: müəllimin kartda yazdığı bal (rəqəm). Köhnə mobil versiya üçün mətn sahəsi boş qalır.
+            var aciqBal = KsqScoring.Normalize(ReadArray(root, "aciq"), openCount, null)
+                .Select(ParseScore)
+                .ToList();
+            var aciq = Enumerable.Repeat<string?>(null, openCount).ToList();
+
+            var unsure = ReadUnsure(root, closedCount + openCount)
+                .Union(unsureFromMarks)
+                .Except(bos)
+                .OrderBy(n => n)
+                .ToList();
+
+            var eminlik = Clean(ReadString(root, "eminlik"), 20);
 
             var variant = KsqScoring.NormalizeLetter(ReadString(root, "variant"));
             if (variant is not ("A" or "B"))
@@ -56,12 +91,32 @@ public static class KsqCardResponseParser
                 cavablar,
                 aciq,
                 unsure,
-                Clean(ReadString(root, "qeyd"), 500));
+                Clean(ReadString(root, "qeyd"), 500),
+                bos,
+                aciqBal,
+                eminlik);
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    private static decimal? ParseScore(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return decimal.TryParse(
+                   value.Trim().Replace(',', '.'),
+                   System.Globalization.NumberStyles.Number,
+                   System.Globalization.CultureInfo.InvariantCulture,
+                   out var score)
+               && score >= 0
+            ? score
+            : null;
     }
 
     private static string? ReadString(JsonElement root, string name) =>

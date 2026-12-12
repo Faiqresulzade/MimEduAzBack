@@ -92,7 +92,39 @@ public sealed class KsqService : IKsqService
         test.OpenPoints = request.OpenPoints.ToList();
         test.KeyA = KsqScoring.Normalize(request.KeyA.Select(KsqScoring.NormalizeLetter), closed, null);
         test.KeyB = KsqScoring.Normalize(request.KeyB.Select(KsqScoring.NormalizeLetter), closed, null);
+
+        var open = request.OpenPoints.Count;
+
+        // Göndərilməyən (null) sahə dəyişmir; sual sayı dəyişibsə mövcud siyahı ona uyğunlaşdırılır.
+        test.ClosedStandards = KsqScoring.Normalize(
+            (request.ClosedStandards ?? test.ClosedStandards.Cast<string?>().ToList()).Select(CleanStandard),
+            closed, string.Empty);
+        test.OpenStandards = KsqScoring.Normalize(
+            (request.OpenStandards ?? test.OpenStandards.Cast<string?>().ToList()).Select(CleanStandard),
+            open, string.Empty);
+        test.OpenQuestions = KsqScoring.Normalize(
+            request.OpenQuestions is null
+                ? test.OpenQuestions
+                : request.OpenQuestions.Select(q => new KsqOpenQuestion
+                {
+                    Sual = q?.Sual?.Trim() ?? string.Empty,
+                    Meyar = q?.Meyar?.Trim() ?? string.Empty,
+                    Cavab = q?.Cavab?.Trim() ?? string.Empty
+                }),
+            open, new KsqOpenQuestion());
+
+        if (request.Fenn is not null)
+        {
+            test.Fenn = request.Fenn.Trim();
+        }
+
+        if (request.KsqNo is not null)
+        {
+            test.KsqNo = request.KsqNo.Trim();
+        }
     }
+
+    private static string CleanStandard(string? value) => value?.Trim() ?? string.Empty;
 
     private async Task<KsqTest> FindOwnTestAsync(Guid id, CancellationToken ct)
     {
@@ -182,6 +214,58 @@ public sealed class KsqService : IKsqService
 
         _db.KsqResults.Remove(result);
         await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<AssignKsqClassResultDto> AssignClassAsync(AssignKsqClassRequest request, CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+        await FindOwnTestAsync(request.TestId, ct);
+
+        var sinif = request.Sinif.Trim();
+        var results = await _db.KsqResults
+            .Where(r => r.UserId == userId && r.TestId == request.TestId && r.Sinif == string.Empty)
+            .ToListAsync(ct);
+
+        foreach (var result in results)
+        {
+            result.Sinif = sinif;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return new AssignKsqClassResultDto(results.Count);
+    }
+
+    // ------------------------------------------------------------ Təhlil üçün profil
+
+    public async Task<KsqProfileDto> GetProfileAsync(CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+        var profile = await _db.KsqProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == userId, ct);
+        return profile.ToDto();
+    }
+
+    public async Task<KsqProfileDto> SaveProfileAsync(SaveKsqProfileRequest request, CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+        var profile = await _db.KsqProfiles.FirstOrDefaultAsync(p => p.UserId == userId, ct);
+
+        if (profile is null)
+        {
+            profile = new KsqProfile { UserId = userId };
+            _db.KsqProfiles.Add(profile);
+        }
+
+        profile.School = request.School?.Trim() ?? string.Empty;
+        profile.Teacher = request.Teacher?.Trim() ?? string.Empty;
+        profile.ClassSizes = request.ClassSizes
+            .Where(c => !string.IsNullOrWhiteSpace(c.Sinif) && c.Count > 0)
+            .GroupBy(c => c.Sinif.Trim())
+            .Select(g => new KsqClassSize { Sinif = g.Key, Count = g.Last().Count })
+            .ToList();
+        profile.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync(ct);
+        return profile.ToDto();
     }
 
     /// <summary>Balı client-dən götürmür - açara görə yenidən hesablayır.</summary>

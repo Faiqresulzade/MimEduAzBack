@@ -9,7 +9,20 @@ public sealed record KsqTestDto(
     IReadOnlyList<string?> KeyA,
     IReadOnlyList<string?> KeyB,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    IReadOnlyList<string> ClosedStandards,
+    IReadOnlyList<string> OpenStandards,
+    IReadOnlyList<KsqOpenQuestionDto> OpenQuestions,
+    string Fenn,
+    string KsqNo);
+
+/// <summary>Açıq sualın mətni, meyarı və müəllimin həlli.</summary>
+public sealed class KsqOpenQuestionDto
+{
+    public string Sual { get; set; } = string.Empty;
+    public string Meyar { get; set; } = string.Empty;
+    public string Cavab { get; set; } = string.Empty;
+}
 
 /// <summary>Test yaratmaq və yeniləmək üçün eyni gövdə.</summary>
 public sealed class SaveKsqTestRequest
@@ -19,6 +32,14 @@ public sealed class SaveKsqTestRequest
     public List<int> OpenPoints { get; set; } = new();
     public List<string?> KeyA { get; set; } = new();
     public List<string?> KeyB { get; set; } = new();
+
+    // Aşağıdakılar istəyə bağlıdır: göndərilməsə (null) mövcud dəyər dəyişmir —
+    // bu sahələri bilməyən köhnə mobil versiya testi yeniləyəndə məlumat itmir.
+    public List<string?>? ClosedStandards { get; set; }
+    public List<string?>? OpenStandards { get; set; }
+    public List<KsqOpenQuestionDto>? OpenQuestions { get; set; }
+    public string? Fenn { get; set; }
+    public string? KsqNo { get; set; }
 }
 
 /// <summary>
@@ -76,4 +97,35 @@ public sealed record KsqScanResultDto(
     IReadOnlyList<string?> Cavablar,
     IReadOnlyList<string?> AciqCavablar,
     IReadOnlyList<int> Unsure,
-    string? Qeyd);
+    string? Qeyd,
+    IReadOnlyList<int>? Bos = null,
+    IReadOnlyList<decimal?>? AciqBal = null,
+    string? Eminlik = null);
+
+/// <summary>Sinif yazılmamış nəticələri bir sinfə aid etmək.</summary>
+public sealed class AssignKsqClassRequest
+{
+    public Guid TestId { get; set; }
+    public string Sinif { get; set; } = string.Empty;
+}
+
+public sealed record AssignKsqClassResultDto(int Updated);
+
+/// <summary>Təhlil sənədi üçün müəllimin məlumatları.</summary>
+public sealed record KsqProfileDto(
+    string School,
+    string Teacher,
+    IReadOnlyList<KsqClassSizeDto> ClassSizes);
+
+public sealed class KsqClassSizeDto
+{
+    public string Sinif { get; set; } = string.Empty;
+    public int Count { get; set; }
+}
+
+public sealed class SaveKsqProfileRequest
+{
+    public string? School { get; set; }
+    public string? Teacher { get; set; }
+    public List<KsqClassSizeDto> ClassSizes { get; set; } = new();
+}

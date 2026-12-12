@@ -36,6 +36,7 @@ public sealed class ApplicationDbContext
     public DbSet<RequestLog> RequestLogs => Set<RequestLog>();
     public DbSet<KsqTest> KsqTests => Set<KsqTest>();
     public DbSet<KsqResult> KsqResults => Set<KsqResult>();
+    public DbSet<KsqProfile> KsqProfiles => Set<KsqProfile>();
     public DbSet<PaymentLog> PaymentLogs => Set<PaymentLog>();
     public DbSet<PayoutRequest> PayoutRequests => Set<PayoutRequest>();
 

@@ -18,8 +18,13 @@ namespace MimeduAz.Api.Controllers;
 public sealed class KsqController : ControllerBase
 {
     private readonly IKsqService _ksq;
+    private readonly IKsqAiService _ai;
 
-    public KsqController(IKsqService ksq) => _ksq = ksq;
+    public KsqController(IKsqService ksq, IKsqAiService ai)
+    {
+        _ksq = ksq;
+        _ai = ai;
+    }
 
     // ------------------------------------------------------------ Testlər
 
@@ -86,6 +91,102 @@ public sealed class KsqController : ControllerBase
     {
         await _ksq.DeleteResultAsync(id, ct);
         return NoContent();
+    }
+
+    /// <summary>Testin sinif yazılmamış nəticələrini verilən sinfə aid edir.</summary>
+    [HttpPost("results/assign-class")]
+    [ProducesResponseType(typeof(AssignKsqClassResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AssignKsqClassResultDto>> AssignClass(
+        AssignKsqClassRequest request, CancellationToken ct) =>
+        Ok(await _ksq.AssignClassAsync(request, ct));
+
+    // ------------------------------------------------------------ Təhlil üçün profil
+
+    /// <summary>Məktəb, müəllim və siniflərdəki şagird sayı (KSQ təhlili sənədi üçün).</summary>
+    [HttpGet("profile")]
+    [ProducesResponseType(typeof(KsqProfileDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<KsqProfileDto>> GetProfile(CancellationToken ct) =>
+        Ok(await _ksq.GetProfileAsync(ct));
+
+    [HttpPut("profile")]
+    [ProducesResponseType(typeof(KsqProfileDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<KsqProfileDto>> SaveProfile(SaveKsqProfileRequest request, CancellationToken ct) =>
+        Ok(await _ksq.SaveProfileAsync(request, ct));
+
+    // ------------------------------------------------------------ AI köməkçiləri
+    // Hamısı multipart: "images" (0..10 şəkil) + sahələr. Cavab — modelin JSON obyekti.
+    // Limit kart oxuma ilə ortaqdır (429). Şəkillər saxlanmır.
+
+    /// <summary>
+    /// Açarı sənəddən çıxarır. <c>mode=extract</c> — sənəddəki açarı oxu; <c>mode=solve</c> — sualları həll et.
+    /// <c>text</c> — Word faylının mətni (frontend çıxarır), istəyə bağlı.
+    /// </summary>
+    [HttpPost("ai/key")]
+    [RequestSizeLimit(60 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> AiKey(
+        [FromForm] string? mode, [FromForm] List<IFormFile>? images, [FromForm] string? text, CancellationToken ct) =>
+        await WithUploads(images, uploads => _ai.ExtractKeyAsync(mode ?? string.Empty, uploads, text, ct));
+
+    /// <summary>Açıq sualın meyar cədvəlini şəkildən oxuyur.</summary>
+    [HttpPost("ai/criteria")]
+    [RequestSizeLimit(60 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> AiCriteria(
+        [FromForm] List<IFormFile>? images, [FromForm] int questionNo, [FromForm] decimal maxPoints, CancellationToken ct) =>
+        await WithUploads(images, uploads => _ai.ReadCriteriaAsync(uploads, questionNo, maxPoints, ct));
+
+    /// <summary>Şagirdin açıq suala yazdığı cavabı meyara görə ballayır.</summary>
+    [HttpPost("ai/grade")]
+    [RequestSizeLimit(60 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> AiGrade(
+        [FromForm] List<IFormFile>? images,
+        [FromForm] int questionNo,
+        [FromForm] decimal maxPoints,
+        [FromForm] string? sual,
+        [FromForm] string? meyar,
+        [FromForm] string? cavab,
+        CancellationToken ct) =>
+        await WithUploads(images, uploads =>
+            _ai.GradeOpenAsync(uploads, new KsqGradeInput(questionNo, maxPoints, sual, meyar ?? string.Empty, cavab), ct));
+
+    /// <summary>Sualların yanındakı standart kodlarını KSQ vərəqindən (şəkil və ya Word mətni) oxuyur.</summary>
+    [HttpPost("ai/standards")]
+    [RequestSizeLimit(60 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> AiStandards(
+        [FromForm] List<IFormFile>? images, [FromForm] string? text, CancellationToken ct) =>
+        await WithUploads(images, uploads => _ai.ReadStandardsAsync(uploads, text, ct));
+
+    private async Task<IActionResult> WithUploads(
+        List<IFormFile>? images, Func<IReadOnlyList<KsqUpload>, Task<string>> run)
+    {
+        var files = images ?? new List<IFormFile>();
+        var streams = new List<Stream>();
+        try
+        {
+            var uploads = new List<KsqUpload>(files.Count);
+            foreach (var file in files)
+            {
+                var stream = file.OpenReadStream();
+                streams.Add(stream);
+                uploads.Add(new KsqUpload(stream, file.ContentType ?? string.Empty, file.Length));
+            }
+
+            var json = await run(uploads);
+            return Content(json, "application/json");
+        }
+        finally
+        {
+            foreach (var stream in streams)
+            {
+                await stream.DisposeAsync();
+            }
+        }
     }
 
     // ------------------------------------------------------------ Kart oxuma
