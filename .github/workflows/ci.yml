@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore
+        run: dotnet restore
+      - name: Build
+        run: dotnet build --no-restore -c Release
+      - name: Test
+        run: dotnet test tests/MimeduAz.Tests --no-build -c Release --logger "trx;LogFileName=results.trx" --results-directory TestResults
+      - name: Test summary
+        if: always()
+        run: |
+          f=$(ls TestResults/*.trx 2>/dev/null | head -1)
+          if [ -n "$f" ]; then
+            echo "### Test nəticəsi" >> $GITHUB_STEP_SUMMARY
+            grep -o '<Counters [^>]*>' "$f" >> $GITHUB_STEP_SUMMARY
+            grep -o 'testName="[^"]*" [^>]*outcome="Failed"' "$f" | sed 's/^/::error::/' || true
+          fi
