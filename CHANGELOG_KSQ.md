@@ -60,3 +60,44 @@ Açar yoxdursa scan `503` qaytarır, qalan hər şey işləyir — müəllim cav
 
 - Unit: `KsqServiceTests` (bal, sahiblik, cascade, toplu saxlama, limit, parser).
 - Uçdan-uca: `node scripts/ksq-test.mjs [kart.jpg]` — şəkil verilsə real OpenRouter oxuması da yoxlanır.
+
+---
+
+## 6. Artifaktla eyniləşdirmə (12.12.2026)
+
+KSQ aləti claude.ai-dəki "KSQ Cavab Kartı Yoxlama" artifaktının bütün imkanlarına çatdırıldı.
+Bütün AI işləri kart oxuma ilə eyni model ilə (`OpenRouter:VisionModel`, Haiku 5.5) və eyni limitlə
+(dəqiqədə 20 / sutkada 500 sorğu, hər AI sorğusu 1 sayılır) gedir. Şəkillər heç yerdə saxlanmır.
+
+### Baza (migration `KsqArtifactFeatures`, yalnız əlavə)
+
+- `ksq_tests`: `ClosedStandards`, `OpenStandards`, `OpenQuestions` (jsonb, default `[]`), `Fenn`, `KsqNo`.
+- Yeni `ksq_profiles` (müəllim başına bir sətir): `School`, `Teacher`, `ClassSizes` (jsonb).
+
+### Testə yeni sahələr (hamısı istəyə bağlı)
+
+`closedStandards[]`, `openStandards[]`, `openQuestions[{sual, meyar, cavab}]`, `fenn`, `ksqNo`.
+Göndərilməsə (null) **mövcud dəyər dəyişmir** — bu sahələri bilməyən köhnə mobil versiya testi
+yeniləyəndə məlumat itmir. Cavabda siyahılar həmişə sual sayı qədərdir.
+
+### Yeni endpoint-lər
+
+| Metod | Yol | Qeyd |
+|---|---|---|
+| POST | `/ksq/results/assign-class` | `{testId, sinif}` — sinif yazılmamış nəticələri sinfə aid edir → `{updated}` |
+| GET / PUT | `/ksq/profile` | `{school, teacher, classSizes:[{sinif, count}]}` — təhlil sənədi üçün |
+| POST | `/ksq/ai/key` | multipart: `mode` (`extract` — sənəddəki açarı oxu / `solve` — sualları həll et), `images[]` (0–10), `text` (Word mətni) |
+| POST | `/ksq/ai/criteria` | `images[]`, `questionNo`, `maxPoints` — meyar cədvəlini şəkildən oxuyur |
+| POST | `/ksq/ai/grade` | `images[]`, `questionNo`, `maxPoints`, `meyar`, `sual?`, `cavab?` — açıq sualı meyara görə ballayır |
+| POST | `/ksq/ai/standards` | `images[]`, `text?` — sualların yanındakı standart kodlarını oxuyur |
+
+AI endpoint-ləri modelin JSON obyektini olduğu kimi qaytarır (formatlar `KsqAiPrompts.cs`-dədir,
+artifaktdakı ilə eyni). Word faylının mətnini frontend çıxarır — fayl serverə getmir.
+
+### Kart oxuma (`/ksq/scan`)
+
+Təlimat artifaktdakı ilə eynidir. Cavaba yeni sahələr əlavə olundu, köhnələr qalır:
+- `bos[]` — şagirdin boş buraxdığı suallar ("boş", 0 bal; şübhəli sayılmır),
+- `aciqBal[]` — müəllimin kartda açıq suallara yazdığı bal,
+- `eminlik` — `yüksək` / `orta` / `aşağı`.
+İki işarəli ("X") və görünməyən suallar `unsure`-dadır. `aciqCavablar` artıq boş gəlir.
