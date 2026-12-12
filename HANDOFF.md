@@ -1,51 +1,278 @@
-# Növbəti sessiya üçün vəziyyət (12.12.2026)
+# MIMEDU.AZ — növbəti sessiya üçün tam vəziyyət
 
-Repolar: `MimEduAz` (backend, .NET 8, Render), `MimEduAzWeb` (React/Vite, Cloudflare — `origin` və `cf`
-remote-larına push), `MimEduAzMobile` (React Native, Play). Ətraflı dəyişikliklər `CHANGELOG_*.md`-dədir.
-Şifrə və açarlar bu faylda YOXDUR — onlar yalnız Render env və lokal user-secrets-dədir.
+Yenilənmə: 12.12.2026. Bu fayl əvvəlki uzun Claude sessiyasının yekunudur: nə edilib, harada durur,
+nə gözləyir. **Şifrə, açar, token bu faylda yoxdur** — onlar yalnız Render env-də və lokal
+`dotnet user-secrets`-dədir. İstifadəçi ilə Azərbaycan dilində danışılır; suallar klikləniləcək
+variantlarla (AskUserQuestion) verilməlidir — istifadəçi bunu açıq istəyib.
 
-## Açıq qərar — fayl saxlama (ən vacib)
+---
 
-Render diski hər restart-da silinir; prod-dakı **32 fayllı materialın hamısının faylı itib** (10-u təsdiqlənmiş,
-20-si moderasiya gözləyir, 1 sınaq sual şəkli). Kod hazırdır: `SupabaseFileStorageService` — Render-də
-`SupabaseStorage__ServiceKey` qoyulanda işə düşür. Açar qoyulmayana qədər yeni fayllar da itir.
+## 0. İlk növbədə oxu — açıq qərar və təcili problemlər
 
-İstifadəçi **Supabase hesabına girişi itirib** (layihə işləyir, panel yoxdur). Təklif olunan variantlar:
-1. Hesabı bərpa etmək (GitHub ilə giriş / "Forgot password" / support@supabase.com, layihə `jaeqhfnbzfjapkyvfnpt`).
-2. **Faylları bazanın özündə saxlamaq** (yeni `IFileStorageService` implementasiyası, `stored_files` cədvəli,
-   bytea). Baza 76 MB / 500 MB. Panel və açar lazım deyil. İstifadəçi hələ cavab verməyib.
+### 0.1 Yüklənmiş fayllar itir (ən vacib, hələ həll olunmayıb)
 
-Seçilən həll işə düşəndən sonra müəllimlər materiallarını yenidən yükləməlidir.
+- **Səbəb:** backend Render-dədir (Docker, pulsuz plan). Konteynerin diski hər deploy/restart-da
+  silinir; pulsuz plan 15 dəq. boş qalanda yatır və yenidən başlayır. Fayllar əvvəllər
+  `wwwroot/uploads/...` altında saxlanırdı → hamısı itdi.
+- **Prod vəziyyəti (30.11.2026 sorğusu, yalnız oxuma):** 32 fayllı materialın **hamısının** faylı yoxdur
+  (bazada qeyd var, `/uploads/...` 404 verir). 10-u təsdiqlənmiş (ən çox endirilənlər: Nigar Əliyeva — 2
+  material/740 endirmə, Aysel Hüseynova 401, Elvin Məmmədov 197, Rəşad Quliyev 193, Suqra Kərimova 80,
+  "chemical" 72, Platforma Admini 63, Məhərrəmova Günay 52), 20-si moderasiya gözləyir, 2-si rədd edilib.
+  3 link-resursa (video/xarici link) toxunulmayıb. 1 sınaq sualının şəkli də itib.
+- **Kodda hazır olan həll:** `SupabaseFileStorageService` (bax bölmə 3.1). Render-də
+  `SupabaseStorage__ServiceKey` qoyulanda avtomatik işə düşür. **Açar qoyulmayana qədər yeni yüklənən
+  fayllar da itir.**
+- **Problem:** istifadəçi **Supabase hesabına girişi itirib** (layihə `jaeqhfnbzfjapkyvfnpt` işləyir,
+  baza işləyir, amma panelə girə bilmir → `service_role` açarını götürə bilmir).
+- **İstifadəçiyə təklif olunan iki yol (cavab gözlənilir):**
+  1. Hesabı bərpa etmək: https://supabase.com/dashboard/sign-in → "Continue with GitHub" (GitHub
+     istifadəçisi `Faiqresulzade`), alınmasa "Forgot password" (istifadəçinin e-poçtları), alınmasa
+     support@supabase.com + layihə kodu.
+  2. **Faylları Postgres-in özündə saxlamaq** (tövsiyə edildi — dərhal işləyir, açar lazım deyil):
+     yeni `DatabaseFileStorageService : IFileStorageService`, yeni cədvəl (məs. `stored_files`: `Path`
+     PK/unikal, `Content bytea`, `ContentType`, `Size`, `CreatedAt`), DI-də seçim (Supabase açarı varsa
+     Supabase, yoxdursa production-da DB, development-də lokal disk). Baza ölçüsü 76 MB, Supabase pulsuz
+     limiti 500 MB; fayl limiti 25 MB. `FilesController` (`/uploads/{**path}`) dəyişmədən işləyəcək,
+     çünki `IFileStorageService.GetAsync`-dən oxuyur. Böyük faylı yaddaşa tam yükləməmək üçün oxumada
+     diqqət (Render pulsuz planında 512 MB RAM).
+- Həll işə düşəndən sonra: müəllimlərə materiallarını **yenidən yükləmələrini** bildirmək.
+- Faydalı yoxlama sorğusu (baza bağlantısı ilə, yalnız oxuma): fayllı resurslar
+  `select u."FullName", r."Status", count(*) from resources r join users u on u."Id"=r."AuthorId" where r."FilePath" is not null group by 1,2;`
+  Lokal maşında `psql` yoxdur — `docker exec ... mimedu-postgres psql "host=... sslmode=require"` ilə işlədilib.
 
-## Gözləyən işlər
+### 0.2 Mobil tətbiq hibrid formatda çökür
 
-- **KSQ "bir-bir eyni"**: istifadəçi claude.ai artifact linki verdi (`K1XPBNwQDKejzvyUXp1tnu`) — linki nə docs
-  alətləri, nə web-fetch aça bilir. İstifadəçidən artifaktın kodunu (Copy code / .html fayl) istəmək lazımdır.
-- **Mobil tətbiq**: hibrid format düzəlişi `MimEduAzMobile`-dədir, Play-ə yeni versiya çıxmayıb. Köhnə
-  versiya naməlum formatda təlimlər ekranında çökür — yeni versiyaya qədər saytda **hibrid təlim yaratmayın**.
-- **Təhlükəsizlik**: baza şifrəsi çatda bir neçə dəfə paylaşılıb — Supabase paneli bərpa olunanda dəyişdirilməli,
-  Render-də `ConnectionStrings__DefaultConnection` yenilənməli. OpenRouter açarı da dəyişdirilməli.
-- **AzeriCard** (`CHANGELOG_PAYMENTS.md`, bölmə 3–4, 6): terminal + açarlar, sandbox yoxlaması, sonra
-  `Payment__Enabled=true`. ABB-yə marketplace modelini bildirmək. Cloudflare HTTPS/TLS/www.
-- Reklam (AdMob) — yalnız məsləhət verildi; istifadəçi tətbiq/sayt seçimini və yerləri hələ deməyib.
-- Köhnə E2E skriptləri (`admin-and-purchases-test.mjs`, `exam-test.mjs`, `link-and-certificate-test.mjs`)
-  demo checkout ilə alırdı — indi alış addımında uğursuz olur.
+Tətbiqin Play-dəki köhnə versiyası naməlum təlim formatını (`Hybrid`) görəndə təlimlər ekranında çökür
+(`formatTones[format]` undefined → `tone.bg`). Düzəliş `MimEduAzMobile`-də commit olunub (`6b5f338`), amma
+**Play-ə yeni versiya çıxmayıb**. Yeni versiyaya qədər saytda **hibrid təlim yaratmamaq** lazımdır.
 
-## Render env (adlar; dəyərlər Render-dədir)
+### 0.3 Təhlükəsizlik
 
-`ConnectionStrings__DefaultConnection`, `OPENROUTER_API_KEY`, `GoogleAuth__ClientId`,
-`SupabaseStorage__ServiceKey` (hələ yoxdur), `AzeriCard__*` və `Payment__Enabled` (terminal gələndən sonra),
-`Seller__Email` (varsa → `muelliminkisafi@gmail.com`).
+- Supabase baza şifrəsi çatda bir neçə dəfə açıq paylaşılıb və **dəyişdirilməyib**. Panel bərpa olunanda:
+  Project Settings → Database → Reset database password, sonra Render-də
+  `ConnectionStrings__DefaultConnection` yenilənməli.
+- OpenRouter açarı da çatda paylaşılıb (yalnız lokal user-secrets-də saxlanılıb) — dəyişdirilməsi tövsiyə olunub.
+- Heç bir açarı git-ə yazma, çata çıxarma. İstifadəçinin e-poçtları məxfidir.
 
-## Yoxlama
+### 0.4 KSQ-ni "bir-bir eyni" etmək
 
-Lokal: `docker compose up -d` (Postgres 5434), API `ASPNETCORE_ENVIRONMENT=Development dotnet run --project
-src/MimeduAz.Api --urls http://localhost:5297`. Testlər: `dotnet test` (162), `node scripts/files-and-trainings-test.mjs`
-(26), `node scripts/payment-test.mjs` (26), `node scripts/ksq-test.mjs` (43).
+İstifadəçi KSQ alətinin claude.ai artifaktdakı versiya ilə **eyni** olmasını istəyir:
+`https://claude.ai/artifact/K1XPBNwQDKejzvyUXp1tnu`. Link nə Claude Docs alətləri (access deny), nə web-fetch
+(yalnız "Claude Artifact" sarğı mətni gəlir — JS ilə render olunur) ilə açılmır. **İstifadəçidən artifaktın
+kodunu istəmək lazımdır** (artifaktda Copy code → çata yapışdırmaq və ya .html fayl kimi Downloads-a
+saxlayıb adını vermək). Kod gələndən sonra mövcud KSQ ilə müqayisə edib UI/məntiqi eyniləşdirmək.
 
-## Qeydlər
+---
 
-- Frontend faylların bir qismi CRLF-dir; uzun redaktələr üçün node skriptləri (`%TEMP%\mimedu-scripts`) rahatdır —
-  bash heredoc bu məzmunda pozulurdu.
-- Sayt əlaqə e-poçtu: `muelliminkisafi@gmail.com`; satıcı: FS Vəfa Kərimli Zeyqəm, VÖEN 4002166852,
-  "Bakı şəhəri, Xətai rayonu, Lütfi Zadə küçəsi 24", +994 55 861 60 88 (`src/data/legal.ts` və `Seller` bölməsi).
+## 1. Layihə xəritəsi
+
+| Repo | Yol | Stack | Deploy |
+|---|---|---|---|
+| Backend | `C:\Users\Honor\Desktop\MimEduAz` | .NET 8, EF Core, PostgreSQL (Supabase), QuestPDF, FluentValidation | Render (Docker), `https://mimeduazback.onrender.com` |
+| Sayt | `C:\Users\Honor\Desktop\MimEduAzWeb` | React + Vite + TypeScript + Tailwind | Cloudflare Workers static assets (`wrangler.jsonc`, `dist`), domen `mimedu.az` |
+| Mobil | `C:\Users\Honor\Desktop\MimEduAzMobile` | React Native 0.86 | Google Play (`az.mimedu.app`), `build-aab.ps1` |
+
+- Git: hamısı `main` budağı. Sayt **iki remote-a** push olunur: `git push origin main && git push cf main`.
+  Backend və mobil yalnız `origin`. İstifadəçi "commit push hər ikisi" deyib — dəyişiklikdən sonra commit + push
+  gözlənilir. Commit mesajının sonunda `Co-Authored-By` sətri.
+- Backend arxitekturası: `Domain` → `Application` (servislər, validatorlar, options, interfeyslər) →
+  `Contracts` (DTO-lar) → `Infrastructure` (EF, storage, AI, ödəniş, sertifikat) → `Api` (controllers, Program.cs).
+  Xətalar `AppException` alt sinifləri (`NotFoundException`, `ValidationFailedException`, `ConflictException`...).
+- **EF migration-lar startup-da avtomatik tətbiq olunur** (hər mühitdə, prod daxil) — deploy = migration.
+  Yalnız əlavə (additive) migration yazmağa çalış. Seed data yalnız Development-da.
+- Audit log: hər sorğu `request_logs` cədvəlinə yazılır (multipart gövdəsi yazılmır). Analitika üçün istifadə olunub.
+- Sayt API ünvanı: `VITE_API_ORIGIN` (default `http://localhost:5297`); fayl linkləri `fileUrl()` ilə
+  (`src/api/client.ts`) API origin-ə bağlanır.
+- Sayt mobil görünüşü: `lg`-dən kiçik ekranda header/footer gizlidir (`AppShell.tsx`), əvəzində
+  `MobileAppBar` + `BottomTabBar`. Footer məlumatları mobildə görünmür — ona görə hüquqi linklər
+  Profil səhifəsinə ("Hüquqi" menyusu) və rekvizitlər Haqqımızda səhifəsinə əlavə edilib.
+
+## 2. Lokal işə salma və testlər
+
+```bash
+# Docker Desktop açıq olmalıdır (lazım olsa: Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe")
+docker compose up -d                       # Postgres 16, port 5434, baza mimedu_dev
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/MimeduAz.Api --no-launch-profile --urls http://localhost:5297
+```
+
+- Seed istifadəçilər (yalnız lokal): `admin@mimedu.az / Admin123!`, `nigar@mimedu.az / Teacher123!`,
+  `sevinc@mimedu.az / Student123!`.
+- Unit testlər: `dotnet test tests/MimeduAz.Tests` → **162 keçir**.
+- E2E skriptlər (API işləyərkən, `scripts/`):
+  - `files-and-trainings-test.mjs` → 26/26 (yükləmə, moderasiyada açma, /uploads, hibrid, poster, sertifikat;
+    `MIMEDU_CERT_OUT=yol` verilsə sertifikat PNG-ni yazır)
+  - `payment-test.mjs` → 26/26
+  - `ksq-test.mjs` → 43/43 (şəkil arqumentləri ilə real kart oxuma da sınanır; OpenRouter açarı lazımdır)
+  - Köhnə `admin-and-purchases-test.mjs`, `exam-test.mjs`, `link-and-certificate-test.mjs` ödənişli alışı
+    "demo checkout" ilə edirdi — demo checkout silindiyi üçün **alış addımında uğursuz olur** (yenilənməyib).
+- Sayt: `npm run build` (və ya `npx tsc -b`). Mobil: `npx tsc --noEmit`.
+- Lokal sirr: `dotnet user-secrets` (proyekt `src/MimeduAz.Api`) — yalnız `OpenRouter:ApiKey` var.
+- Maşında Python yoxdur (yalnız Store stub). Node var. `sharp` sayt reposunun `node_modules`-undadır
+  (loqo kəsmək üçün istifadə olunub).
+- **Redaktə qeydi:** saytın bəzi faylları CRLF-dir. Bash heredoc içində uzun JS/TS mətnləri pozulurdu —
+  uzun redaktələr üçün Write aləti ilə `%TEMP%\mimedu-scripts\*.cjs` node skripti yazıb işlətmək və ya Edit
+  alətindən istifadə etmək daha etibarlıdır.
+
+## 3. Bu sessiyada edilənlər (xronoloji, ətraflı)
+
+### 3.1 Fayl saxlama, moderasiya, hibrid, poster, sertifikat loqosu (backend `abf47bb`, sayt `7663859`, mobil `6b5f338`)
+
+Ətraflı: `CHANGELOG_FILES_AND_TRAININGS.md`.
+
+**Fayl saxlama**
+- `Infrastructure/Storage/SupabaseFileStorageService.cs` — Supabase Storage REST API (service_role ilə):
+  POST `/storage/v1/object/{bucket}/{key}` (yükləmə), GET (oxuma, stream cavabla birlikdə dispose olunur),
+  DELETE `/storage/v1/object/{bucket}` `{prefixes:[key]}`; 404/400 → `FileNotFoundException`.
+  `EnsureBucketAsync` — bucket yoxdursa **private** yaradır (Program.cs-də migration-dan sonra çağırılır).
+- `Application/Common/Options/SupabaseStorageOptions.cs` — `SupabaseStorage` bölməsi: `Url`
+  (appsettings-də `https://jaeqhfnbzfjapkyvfnpt.supabase.co`), `ServiceKey` (boş — env-dən), `Bucket`
+  (`mimedu-files`), `TimeoutSeconds`.
+- `Infrastructure/DependencyInjection.cs` — `ServiceKey` varsa Supabase, yoxdursa `LocalFileStorageService`.
+- `Infrastructure/Storage/StorageKeys.cs` — açar formatı `{qovluq}/{guid}-{ASCII ad}` (ə→e, ş→sh, ç→ch, ğ→g,
+  ı→i, ö→o, ü→u; digərləri `_`); `Normalize` `..` və boş yolu rədd edir; `ContentType` xəritəsi.
+  Lokal storage da bunu istifadə edir. Orijinal fayl adı bazada ayrıca (`OriginalFileName`) qalır.
+- `Api/Controllers/FilesController.cs` — `GET /uploads/{**path}` faylı storage-dən verir (köhnə statik
+  ünvanlar dəyişməyib), `Cache-Control: public, max-age=31536000, immutable`, yoxdursa 404.
+  `UseStaticFiles()` hələ də var (lokal rejimdə əvvəl o cavab verir).
+- Qeyd: ödənişli resursun faylı da `/uploads/...` ünvanında açıqdır (GUID-li yol yalnız alana verilir) —
+  bu əvvəldən belə idi; gələcəkdə imzalı/müddətli link və ya auth-lu endpoint düşünülə bilər.
+
+**Moderasiyada faylı görmək**
+- `GET /api/v1/admin/resources/{id}/file` (yalnız Admin, istənilən status) — PDF `inline`, digərləri
+  `attachment`, `Cache-Control: no-store`. Servis: `AdminService.GetResourceFileAsync` → `StoredFile`
+  (`Application/Common/Interfaces/IFileStorageService.cs`-də record). Fayl yoxdursa aydın 404 mesajı.
+- Sayt: `ModerationTab.tsx` — "Faylı aç" (PDF yeni tabda blob kimi) / "Faylı endir" (DOCX/PPTX);
+  `adminApi.resourceFile`.
+
+**Endirmə düyməsi (mobil brauzerdə açılmırdı)**
+- `src/hooks/useDownload.ts` — tab klik anında açılır, URL cavab gələndə tabın özünə yazılır (əvvəl
+  `window.open` `await`-dən sonra çağırılırdı və mobil brauzerlər popup kimi bloklayırdı). Yol `encodeURI` olunur.
+
+**Hibrid format**
+- `Domain/Enums/TrainingFormat.cs` — `Hybrid = 3` (bazada string kimi saxlanılır, migration lazım olmadı).
+  Yer limiti yalnız `Live`-da qalır (hibriddə null). Admin icmalında hibrid "canlı" sayına daxildir.
+- İstifadəçi qərarı: hibrid **yalnız etiket**dir (ünvan/link sahəsi yoxdur).
+- Sayt: `types/index.ts`, `lib/format.ts` (label "Hibrid", rəng `paid`), admin formaları.
+- Mobil: `types`, `lib/format.ts`, `components/ui/Badge.tsx` (naməlum format üçün fallback), `TrainingsScreen`.
+
+**Təlim posteri (istəyə bağlı)**
+- `Training.PosterPath` (migration `20261130171644_AddTrainingPoster`, yalnız sütun əlavəsi, max 500).
+- `POST /api/v1/trainings/{id}/poster` (multipart `file`, Admin; jpg/jpeg/png/webp, maks. 5 MB —
+  `FileStorageOptions.MaxImageSizeBytes`), `DELETE /api/v1/trainings/{id}/poster`. Köhnə poster faylı
+  silinir; təlim silinəndə də. Qovluq `uploads/trainings`.
+- DTO-larda `PosterUrl` (`TrainingDto`, `TrainingDetailDto`; nisbi yol, yoxdursa null).
+- Sayt: `TrainingCard.tsx` (kartda `object-contain`, h-56), `TrainingDetailPage.tsx`, admin tabında
+  poster yüklə/dəyiş/sil.
+- **Saytda yeni təlim yaratma forması yox idi** — `components/workspace/admin/NewTrainingForm.tsx` əlavə
+  edildi ("+ Yeni təlim": ad, təsvir, format, meta etiket, qiymət, saat, yer sayı, proqram maddələri, poster).
+  Dərslər bu formada yoxdur (API-də `POST /trainings/{id}/lessons` var, saytda UI yoxdur).
+
+**Sertifikat loqosu**
+- `Infrastructure/Certificates/Assets/logo-mark.png` (EmbeddedResource), `CertificateDocumentService` —
+  `Certificate:LogoPath` boşdursa daxili loqo, hündürlük 72. Nəticə gözlə yoxlanılıb (yaxşı görünür).
+
+**Geri qaytarma qeydi**
+- `src/components/legal/RefundContactNote.tsx` — "Alışı geri qaytarmaq üçün bizimlə əlaqə saxlayın:
+  e-poçt / telefon, sifariş nömrəsi və səbəb". Məxfilik siyasəti (bölmə 9), İstifadə şərtləri (bölmə 7),
+  Geri qaytarma səhifəsinin başında.
+- Profil səhifəsində (mobil) "Hüquqi" menyusu — `LEGAL_LINKS`.
+
+### 3.2 Bankın səsli mesajı və loqo (sayt `e89d840`, `fd99532`, `18dd991`; backend `1fe7e3b`, `3caf79a`)
+
+İstifadəçi bankdan (ABB/AzeriCard yoxlaması) gələn WhatsApp səsli mesajını göndərdi (OpenRouter
+`google/gemini-2.5-flash` ilə transkripsiya edildi). Tələblər və edilənlər:
+- **Haqqımızda** (`src/pages/AboutPage.tsx`): loqo + "MIMEDU.AZ — Müəllimlərin İnkişaf Mərkəzi (MİM)";
+  "Ödənişi kim edir?" bölməsi (qeydiyyatlı istifadəçi özü — müəllim və ya tələbə; təlim, ödənişli material,
+  ödənişli sınaq; qeydiyyat pulsuzdur, abunə yoxdur); "Rekvizitlər və əlaqə" (`SellerDetails`).
+  İstifadəçinin istəyi ilə "ofisimiz yoxdur, ünvan VÖEN üzrədir" cümləsi **silindi**.
+- **Yalnız ölkədaxili kartlar:** `CARD_ACCEPTANCE_NOTE` — Haqqımızda, səbət, İstifadə şərtləri, Ödəniş təhlükəsizliyi.
+- Ünvan VÖEN formatında: "Bakı şəhəri, Xətai rayonu, Lütfi Zadə küçəsi 24".
+- Əlaqə e-poçtu dəyişdi: **`muelliminkisafi@gmail.com`** (sayt `src/data/legal.ts` `SUPPORT_EMAIL` +
+  backend `Seller:Email`).
+- **Loqo** (MİM — kitab + M): `public/logo.png` (tam, mətnli), `public/logo-mark.png` (nişan),
+  `public/favicon.png`, `public/apple-touch-icon.png`; header/footer-də nişan, `index.html` favicon və
+  `og:image`. Köhnə `favicon.svg` faylı qalıb (istifadə olunmur).
+- Telefon: +994 55 861 60 88 (bank "korporativ nömrə" deyir — istifadəçi başqa nömrə verməyib).
+
+### 3.3 AzeriCard ödənişi və bank uyğunluğu (backend `8c1da15`, sayt `f427c67`)
+
+Ətraflı: `CHANGELOG_PAYMENTS.md`. Qısaca:
+- Əvvəl "demo checkout" ödənişli sifarişi dərhal `Paid` edirdi (pulsuz alış boşluğu) — bağlandı.
+- Hosted redirect (TRTYPE=1), RSA-SHA256 P_SIGN, callback imza/məbləğ/terminal/valyuta/INT_REF unikallığı
+  yoxlaması, TRTYPE=21 tamamlama, 90 status, 22 qaytarma, `PaymentStatusWorker`, `payment_logs`.
+- `Payment:Enabled=false` — terminal gələnə qədər ödənişli checkout **409** "Kartla ödəniş tezliklə aktiv
+  olacaq"; pulsuz məhsullar işləyir.
+- Müəllif ödənişləri: IBAN + ad + FİN (`PayoutService`, minimum 20 ₼, admin "Müəllif ödənişləri" tabı).
+- Hüquqi səhifələr: `/istifade-sertleri`, `/geri-qaytarma`, `/xidmetin-teqdimi`, `/odenis-tehlukesizliyi`,
+  `/elaqe`, `/mexfilik`, `/odenis/ugurlu|ugursuz`. Qeydiyyatda şərtlərə razılıq məcburi.
+- Uydurma rəylər və statistika silindi → `GET /api/v1/stats`.
+- HSTS/CSP header-ləri (backend Program.cs, sayt `public/_headers`).
+- Prod təmizliyi: 3 test resursu silindi, "testssa" sınağı Rejected (sertifikatlar qorunur).
+
+### 3.4 Daha əvvəlki işlər (bu sessiyada)
+
+- **KSQ cavab kartı yoxlama** (`/panel/ksq-yoxlama`, `CHANGELOG_KSQ.md`): açar, AI ilə kart oxuma
+  (OpenRouter, model `anthropic/claude-haiku-5.5`, ehtiyat pulsuz nemotron), nəticələr + CSV, "Sərbəst"
+  format, limit 20/dəq və 500/gün, şəkil heç yerdə saxlanılmır. Prod-da `OPENROUTER_API_KEY` Render-də
+  qoyulmalıdır (yoxdursa 503).
+- **Google ilə giriş** (`CHANGELOG_GOOGLE_AUTH.md`): ID token, mövcud hesabla avtomatik birləşmə, yeni
+  istifadəçiyə hesab növü seçimi ("Müəlliməm" default). Render-də `GoogleAuth__ClientId` lazımdır.
+- **Hesabın silinməsi** `DELETE /api/v1/auth/me` (Google Play tələbi).
+- Analitika (noyabr): ~380 istifadəçi, girişlərin ~90%-i uğursuz (parol bərpası yoxdur), KSQ əsas cəlbedici
+  alət (10 noyabra 41 müəllim ~968 kart), sessiya bitəndə KSQ 401-ləri.
+
+## 4. Gözləyən işlər (prioritetlə)
+
+1. **Fayl saxlama qərarı** (bölmə 0.1) — istifadəçinin cavabı ilə DB storage yazmaq və ya Supabase açarı.
+2. **KSQ artifakt kodu** (0.4) — istifadəçidən istə.
+3. **Mobil yeni versiya** Play-ə (0.2) — `APP_VERSION_CODE=4` artıq commit olunub (`64c107e`).
+4. **AzeriCard terminalı** — ABB-dən test/prod terminal ID, onların public key-i; bizim açar cütü
+   (`openssl genrsa ...`, `CHANGELOG_PAYMENTS.md` bölmə 3); sandbox yoxlama siyahısı (bölmə 4); sonra
+   `Payment__Enabled=true`. Prod gateway domeni `public/_headers` `form-action`-a əlavə olunmalı.
+5. **ABB-yə marketplace modeli** yazılı bildirilməli (başqa müəllimlərin materialı satılır, 80% onlara).
+6. **Cloudflare**: Always Use HTTPS, TLS ≥ 1.2, Full (strict), `www.mimedu.az` DNS + 301.
+7. Rəsmi **Visa/Mastercard** loqo faylları (indi mətn nişanları, `CardBrands.tsx`).
+8. **Reklam (AdMob)** — yalnız məsləhət verildi: AdMob yalnız mobil tətbiq üçündür, sayt üçün AdSense
+   lazımdır. Tövsiyə olunan yerlər: KSQ nəticə ekranı (banner) + limit dolanda rewarded (+N yoxlama),
+   resurs siyahısında native (hər 8–10 elementdən bir), resurs səhifəsində "Endir"dən aşağıda banner,
+   prompt/blog, sınaq nəticəsi, ana səhifədə 1 banner. **Qoyulmamalı:** səbət/ödəniş/hüquqi səhifələr,
+   Haqqımızda, sınaq gedərkən, ödənişli təlim dərsləri, giriş, panellər; interstitial yox. İstifadəçi
+   variant (tətbiq/sayt) və yerləri hələ seçməyib. `public/app-ads.txt` AdMob publisher ID ilə mövcuddur.
+9. Köhnə 3 E2E skriptini yeni ödəniş axınına uyğunlaşdırmaq.
+10. Əvvəl təklif edilib, cavabsız: parol bərpası (girişlərin 90%-i uğursuz), KSQ nəticələrinin avtomatik
+    saxlanması, KSQ-də sessiya bitməsinin (401) düzəldilməsi, refresh token-in cookie-yə köçürülməsi
+    (`api.mimedu.az` domeni lazımdır).
+11. Yoxlanmalı mətnlər: iş saatları (`SUPPORT_HOURS` = "Bazar ertəsi – Cümə, 10:00–18:00" — fərziyyədir),
+    ƏDV ifadəsi (neytral yazılıb, mühasiblə dəqiqləşdirilməli).
+12. Prod-da 5 köhnə "demo" sifariş `Paid` qalıb (MIM-9995 daxil) — real ödəniş olmayıb.
+
+## 5. Render env dəyişənləri (yalnız adlar)
+
+| Dəyişən | Vəziyyət |
+|---|---|
+| `ConnectionStrings__DefaultConnection` | var (Supabase pooler; şifrə dəyişdirilməlidir) |
+| `OPENROUTER_API_KEY` (və ya `OpenRouter__ApiKey`) | yoxlanmalı — KSQ üçün |
+| `GoogleAuth__ClientId` | Google ilə giriş üçün |
+| `SupabaseStorage__ServiceKey` | **yoxdur** — fayllar itir (bölmə 0.1) |
+| `Seller__Email` | qoyulubsa `muelliminkisafi@gmail.com` olmalıdır (yoxdursa appsettings-dəki işləyir) |
+| `AzeriCard__Terminal`, `AzeriCard__PrivateKeyPem`, `AzeriCard__GatewayPublicKeyPem`, `AzeriCard__GatewayUrl` | terminal gələndən sonra |
+| `Payment__Enabled` | `false` (default) — sandbox testlərindən sonra `true` |
+
+## 6. Rekvizitlər (saytda göstərilir, `src/data/legal.ts` + backend `Seller` bölməsi — ikisi eyni olmalıdır)
+
+- Satıcı: Fərdi sahibkar Vəfa Kərimli Zeyqəm, VÖEN 4002166852
+- Ünvan: Bakı şəhəri, Xətai rayonu, Lütfi Zadə küçəsi 24
+- Telefon: +994 55 861 60 88 · E-poçt: muelliminkisafi@gmail.com
+- Brend: MIMEDU.AZ — Müəllimlərin İnkişaf Mərkəzi (MİM); sertifikatda imza "VƏFA KƏRİMLİ, Müəllimlərin
+  İnkişaf Mərkəzinin Direktoru".
+
+## 7. Son commit-lər
+
+| Repo | Commit | Məzmun |
+|---|---|---|
+| MimEduAz | `abf47bb` | Supabase storage, moderasiyada fayl, hibrid, poster, sertifikat loqosu |
+| MimEduAz | `3caf79a`, `1fe7e3b` | Satıcı e-poçtu və ünvanı |
+| MimEduAz | `8c1da15` | AzeriCard, müəllif ödənişləri, bank uyğunluğu |
+| MimEduAzWeb | `7663859` | Hibrid, poster, yeni təlim forması, moderasiyada fayl, geri qaytarma qeydi, mobil hüquqi menyu |
+| MimEduAzWeb | `18dd991`, `fd99532`, `e89d840` | E-poçt, Haqqımızda rekvizitləri, loqo |
+| MimEduAzMobile | `6b5f338`, `64c107e` | Hibrid format düzəlişi, versiya kodu 4 |
