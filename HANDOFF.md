@@ -276,3 +276,26 @@ ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/MimeduAz.Api --no-la
 | MimEduAzWeb | `7663859` | Hibrid, poster, yeni təlim forması, moderasiyada fayl, geri qaytarma qeydi, mobil hüquqi menyu |
 | MimEduAzWeb | `18dd991`, `fd99532`, `e89d840` | E-poçt, Haqqımızda rekvizitləri, loqo |
 | MimEduAzMobile | `6b5f338`, `64c107e` | Hibrid format düzəlişi, versiya kodu 4 |
+
+## 8. Yeni kompüterdə qurulma
+
+Git-də OLMAYAN və köhnə kompüterdən köçürülməli olanlar:
+
+| Nə | Köhnə kompüterdə yeri | Yeni kompüterdə yeri |
+|---|---|---|
+| **Android imza açarı** (itsə Play-ə yeniləmə çıxmaq olmur) | `Desktop\MimEduAzMobile\android\app\mimedu-upload.keystore` (ehtiyat: `Desktop\MimEduAz-imza-acari-EHTIYAT\`) | eyni yol |
+| Açarın parolları | `Desktop\MimEduAzMobile\android\keystore.properties` (ehtiyat qovluğunda da var) | `MimEduAzMobile\android\keystore.properties` |
+| OpenRouter açarı (KSQ lokal test) | `dotnet user-secrets` | `dotnet user-secrets set "OpenRouter:ApiKey" "<açar>" --project src/MimeduAz.Api` |
+| `.env` faylları (yalnız API ünvanı, sirr yoxdur) | sayt və mobil kökündə | `.env.example`-dan köçürüb doldurmaq |
+
+Quraşdırılmalı: Git, Node 24, .NET 8 SDK (layihə net8.0; maşında 11 da işləyir), `dotnet tool install -g dotnet-ef --version 8.0.8`,
+Docker Desktop, GitHub CLI (`gh auth login`), mobil üçün Android Studio + SDK + JDK 17. Klonlama:
+
+```bash
+git clone https://github.com/Faiqresulzade/MimEduAz.git
+git clone https://github.com/Faiqresulzade/MimEduAzWeb.git
+cd MimEduAzWeb && git remote add cf https://github.com/Faiqresulzade/mimeduazwebs.git && npm install && cd ..
+git clone https://github.com/Faiqresulzade/MimEduAzMobile.git && cd MimEduAzMobile && npm install
+```
+
+Üç qovluq yan-yana olmalıdır (skriptlər `../MimEduAzWeb` kimi nisbi yollar işlədir).
