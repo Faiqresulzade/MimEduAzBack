@@ -473,7 +473,7 @@ public sealed class KsqServiceTests
         var client = new FakeAiClient();
         var limiter = new KsqScanRateLimiter(
             Options.Create(new KsqOptions { ScansPerMinute = 1, ScansPerDay = 100 }), TimeProvider.System);
-        var sut = new KsqAiService(client, new FakeCurrentUserService(TeacherId), limiter, Options.Create(new KsqOptions()));
+        var sut = new KsqAiService(client, new FakeCurrentUserService(TeacherId), limiter, Options.Create(new KsqOptions()), new PassThroughAiQuota(), Options.Create(new AiLimitsOptions()));
 
         var json = await sut.ExtractKeyAsync("solve", Array.Empty<KsqUpload>(), "1. H2O nədir? A) su", CancellationToken.None);
 
@@ -489,7 +489,8 @@ public sealed class KsqServiceTests
     public async Task Ai_rejects_bad_input()
     {
         var sut = new KsqAiService(new FakeAiClient(), new FakeCurrentUserService(TeacherId),
-            new KsqScanRateLimiter(Options.Create(new KsqOptions()), TimeProvider.System), Options.Create(new KsqOptions()));
+            new KsqScanRateLimiter(Options.Create(new KsqOptions()), TimeProvider.System), Options.Create(new KsqOptions()),
+            new PassThroughAiQuota(), Options.Create(new AiLimitsOptions()));
 
         await sut.Invoking(s => s.ExtractKeyAsync("guess", Array.Empty<KsqUpload>(), "x", CancellationToken.None))
             .Should().ThrowAsync<ValidationFailedException>();
@@ -510,7 +511,8 @@ public sealed class KsqServiceTests
     {
         var client = new FakeAiClient();
         var sut = new KsqAiService(client, new FakeCurrentUserService(TeacherId),
-            new KsqScanRateLimiter(Options.Create(new KsqOptions()), TimeProvider.System), Options.Create(new KsqOptions()));
+            new KsqScanRateLimiter(Options.Create(new KsqOptions()), TimeProvider.System), Options.Create(new KsqOptions()),
+            new PassThroughAiQuota(), Options.Create(new AiLimitsOptions()));
 
         await sut.GradeOpenAsync(new[] { Png(), Png() },
             new KsqGradeInput(15, 20, "Kütləni tapın", "1) Tənlik — 6 bal\n2) Hesablama — 14 bal", "m = 4 q"), CancellationToken.None);
@@ -558,7 +560,8 @@ public sealed class KsqServiceTests
             new FakeCurrentUserService(userId),
             reader ?? new FakeCardReader(),
             limiter ?? new KsqScanRateLimiter(Options.Create(new KsqOptions()), TimeProvider.System),
-            Options.Create(new KsqOptions()));
+            Options.Create(new KsqOptions()),
+            new PassThroughAiQuota());
 
     private static SaveKsqTestRequest Request(string name) => new()
     {

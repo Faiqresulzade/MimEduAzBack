@@ -37,6 +37,23 @@ public static class TestHarness
     public static NullLogger<T> Logger<T>() => NullLogger<T>.Instance;
 }
 
+/// <summary>Kvota yoxlamadan AI çağırışını birbaşa icra edir (kvotanın özü AiQuotaServiceTests-də yoxlanır).</summary>
+public sealed class PassThroughAiQuota : IAiQuotaService
+{
+    public List<MimeduAz.Domain.Enums.AiFeature> Features { get; } = new();
+
+    public Task<T> RunAsync<T>(MimeduAz.Domain.Enums.AiFeature feature, int images, Func<Task<T>> call, CancellationToken ct)
+    {
+        Features.Add(feature);
+        return call();
+    }
+
+    public Task<MimeduAz.Contracts.Ai.AiQuotaDto> GetMyQuotaAsync(CancellationToken ct) => throw new NotSupportedException();
+    public Task<MimeduAz.Contracts.Ai.AiUsageSummaryDto> GetSummaryAsync(CancellationToken ct) => throw new NotSupportedException();
+    public Task<MimeduAz.Contracts.Ai.AiQuotaDto> GrantAsync(MimeduAz.Contracts.Ai.GrantAiQuotaRequest request, CancellationToken ct) =>
+        throw new NotSupportedException();
+}
+
 public sealed class FakeCurrentUserService : ICurrentUserService
 {
     public FakeCurrentUserService(Guid? userId = null, bool isAdmin = false, string? email = null)

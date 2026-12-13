@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
+using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Services;
 
@@ -37,8 +38,13 @@ public sealed class TrainingSyllabusAiService : ITrainingSyllabusAiService
     private static readonly string[] AllowedTypes = { "image/jpeg", "image/png", "image/webp" };
 
     private readonly IKsqAiClient _client;
+    private readonly IAiQuotaService _quota;
 
-    public TrainingSyllabusAiService(IKsqAiClient client) => _client = client;
+    public TrainingSyllabusAiService(IKsqAiClient client, IAiQuotaService quota)
+    {
+        _client = client;
+        _quota = quota;
+    }
 
     public async Task<TrainingSyllabusSuggestion> SuggestAsync(
         TrainingSyllabusInput input, TrainingPosterImage? poster, CancellationToken ct)
@@ -75,7 +81,12 @@ public sealed class TrainingSyllabusAiService : ITrainingSyllabusAiService
             images.Add(new KsqAiImage(buffer.ToArray(), type));
         }
 
-        var json = await _client.CompleteJsonAsync(BuildPrompt(input, images.Count > 0), images, 2_000, 90, ct);
+        // Admin funksiyasıdır: müəllim limiti yoxdur, amma xərc qeydə düşür və gündəlik ümumi limitə sayılır.
+        var json = await _quota.RunAsync(
+            AiFeature.Syllabus,
+            images.Count,
+            () => _client.CompleteJsonAsync(BuildPrompt(input, images.Count > 0), images, 2_000, 90, ct),
+            ct);
         return Parse(json);
     }
 

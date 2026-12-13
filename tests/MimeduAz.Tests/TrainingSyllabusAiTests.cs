@@ -2,6 +2,7 @@ using FluentAssertions;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Services;
+using MimeduAz.Tests.TestSupport;
 
 namespace MimeduAz.Tests;
 
@@ -14,7 +15,7 @@ public sealed class TrainingSyllabusAiTests
         var client = new FakeClient("""
             {"items":["Terapevtik psixoloji seans.","  KSQ yoxlama alətinin təqdimatı ","", 5, "Sual-cavab"],"qeyd":""}
             """);
-        var sut = new TrainingSyllabusAiService(client);
+        var sut = new TrainingSyllabusAiService(client, new PassThroughAiQuota());
         var poster = new TrainingPosterImage(new MemoryStream(new byte[] { 1, 2, 3 }), "image/png", 3);
 
         var result = await sut.SuggestAsync(
@@ -35,7 +36,7 @@ public sealed class TrainingSyllabusAiTests
     public async Task Works_without_poster()
     {
         var client = new FakeClient("""{"items":["Bir"],"qeyd":"Məlumat azdır"}""");
-        var result = await new TrainingSyllabusAiService(client).SuggestAsync(
+        var result = await new TrainingSyllabusAiService(client, new PassThroughAiQuota()).SuggestAsync(
             new TrainingSyllabusInput("Word və süni intellekt", "Sənədləri tez tənzimləmək", null, null, null), null, CancellationToken.None);
 
         result.Items.Should().Equal("Bir");
@@ -47,7 +48,7 @@ public sealed class TrainingSyllabusAiTests
     [Fact]
     public async Task Rejects_empty_input_and_bad_poster()
     {
-        var sut = new TrainingSyllabusAiService(new FakeClient("{}"));
+        var sut = new TrainingSyllabusAiService(new FakeClient("{}"), new PassThroughAiQuota());
 
         await sut.Invoking(s => s.SuggestAsync(new TrainingSyllabusInput("", "", null, null, null), null, CancellationToken.None))
             .Should().ThrowAsync<ValidationFailedException>();

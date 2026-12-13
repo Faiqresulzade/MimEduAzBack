@@ -7,6 +7,7 @@ using MimeduAz.Application.Common.Options;
 using MimeduAz.Application.Common.Utilities;
 using MimeduAz.Contracts.Ksq;
 using MimeduAz.Domain.Entities;
+using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Services;
 
@@ -25,14 +26,18 @@ public sealed class KsqService : IKsqService
         ICurrentUserService currentUser,
         IKsqCardReader reader,
         IKsqScanRateLimiter rateLimiter,
-        IOptions<KsqOptions> options)
+        IOptions<KsqOptions> options,
+        IAiQuotaService quota)
     {
         _db = db;
         _currentUser = currentUser;
         _reader = reader;
         _rateLimiter = rateLimiter;
         _options = options.Value;
+        _quota = quota;
     }
+
+    private readonly IAiQuotaService _quota;
 
     // ------------------------------------------------------------ Testlər (açar)
 
@@ -341,6 +346,9 @@ public sealed class KsqService : IKsqService
         using var buffer = new MemoryStream((int)length);
         await image.CopyToAsync(buffer, ct);
 
-        return await _reader.ReadAsync(buffer.ToArray(), type, closedCount, openCount, ct);
+        // Aylıq kart limiti sorğudan ƏVVƏL yoxlanır; uğurlu oxuma sayılır.
+        var bytes = buffer.ToArray();
+        return await _quota.RunAsync(
+            AiFeature.Card, 1, () => _reader.ReadAsync(bytes, type, closedCount, openCount, ct), ct);
     }
 }

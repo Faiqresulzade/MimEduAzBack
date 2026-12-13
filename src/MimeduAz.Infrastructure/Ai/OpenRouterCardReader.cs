@@ -26,15 +26,18 @@ public sealed class OpenRouterCardReader : IKsqCardReader
     private readonly HttpClient _http;
     private readonly OpenRouterOptions _options;
     private readonly ILogger<OpenRouterCardReader> _logger;
+    private readonly IAiUsageTracker _tracker;
 
     public OpenRouterCardReader(
         HttpClient http,
         IOptions<OpenRouterOptions> options,
-        ILogger<OpenRouterCardReader> logger)
+        ILogger<OpenRouterCardReader> logger,
+        IAiUsageTracker tracker)
     {
         _http = http;
         _options = options.Value;
         _logger = logger;
+        _tracker = tracker;
     }
 
     public async Task<KsqScanResultDto> ReadAsync(
@@ -63,7 +66,8 @@ public sealed class OpenRouterCardReader : IKsqCardReader
             },
             Temperature: 0,
             MaxTokens: 4000,
-            ResponseFormat: new ResponseFormat("json_object"));
+            ResponseFormat: new ResponseFormat("json_object"),
+            Usage: OpenRouterUsage.Include);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "chat/completions")
         {
@@ -81,8 +85,16 @@ public sealed class OpenRouterCardReader : IKsqCardReader
 
         try
         {
+            // Bu andan xərc yarana bilər — kvota xidməti uğursuz sorğunu da xərc qeydinə yazır.
+            _tracker.MarkSent();
             using var response = await _http.SendAsync(request, timeout.Token);
             payload = await response.Content.ReadAsStringAsync(timeout.Token);
+
+            var usage = OpenRouterUsage.Read(payload, _options.VisionModel);
+            if (usage is not null)
+            {
+                _tracker.Record(usage);
+            }
 
             // Ehtiyat modelə keçid olubsa, cavabı verən model loqda görünsün.
             _logger.LogInformation(
@@ -195,7 +207,8 @@ public sealed class OpenRouterCardReader : IKsqCardReader
         [property: JsonPropertyName("messages")] IReadOnlyList<ChatMessage> Messages,
         [property: JsonPropertyName("temperature")] double Temperature,
         [property: JsonPropertyName("max_tokens")] int MaxTokens,
-        [property: JsonPropertyName("response_format")] ResponseFormat ResponseFormat);
+        [property: JsonPropertyName("response_format")] ResponseFormat ResponseFormat,
+        [property: JsonPropertyName("usage")] UsageOption? Usage = null);
 
     private sealed record ChatMessage(
         [property: JsonPropertyName("role")] string Role,

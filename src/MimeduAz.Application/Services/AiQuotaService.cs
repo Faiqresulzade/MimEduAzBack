@@ -1,0 +1,461 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using MimeduAz.Application.Common.Exceptions;
+using MimeduAz.Application.Common.Interfaces;
+using MimeduAz.Application.Common.Options;
+using MimeduAz.Contracts.Ai;
+using MimeduAz.Domain.Entities;
+using MimeduAz.Domain.Enums;
+
+namespace MimeduAz.Application.Services;
+
+/// <summary>429 — AI limiti bitib (müəllimin və ya saytın gündəlik limiti). Sorğu AI-a göndərilmir.</summary>
+public sealed class AiQuotaExceededException : AppException
+{
+    public AiQuotaExceededException(string message) : base(message, StatusCodes.TooManyRequests) { }
+}
+
+public interface IAiQuotaService
+{
+    /// <summary>
+    /// AI çağırışını limit nəzarəti ilə icra edir: əvvəl limit yoxlanır (bitibsə sorğu göndərilmir),
+    /// uğurlu çağırış müəllimin sayğacına yazılır, uğursuz göndərilmiş sorğu yalnız xərc qeydinə düşür.
+    /// </summary>
+    Task<T> RunAsync<T>(AiFeature feature, int images, Func<Task<T>> call, CancellationToken ct);
+
+    Task<AiQuotaDto> GetMyQuotaAsync(CancellationToken ct);
+
+    Task<AiUsageSummaryDto> GetSummaryAsync(CancellationToken ct);
+
+    Task<AiQuotaDto> GrantAsync(GrantAiQuotaRequest request, CancellationToken ct);
+}
+
+public sealed class AiQuotaService : IAiQuotaService
+{
+    /// <summary>Müəllimə göstərilən funksiyalar (sıra ilə).</summary>
+    private static readonly AiFeature[] TeacherFeatures =
+    {
+        AiFeature.Card, AiFeature.OpenGrade, AiFeature.Solve,
+        AiFeature.KeyExtract, AiFeature.Criteria, AiFeature.Standards
+    };
+
+    private readonly IApplicationDbContext _db;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IAiUsageTracker _tracker;
+    private readonly AiLimitsOptions _limits;
+    private readonly OpenRouterOptions _openRouter;
+    private readonly TimeProvider _time;
+    private readonly ILogger<AiQuotaService> _logger;
+
+    public AiQuotaService(
+        IApplicationDbContext db,
+        ICurrentUserService currentUser,
+        IAiUsageTracker tracker,
+        IOptions<AiLimitsOptions> limits,
+        IOptions<OpenRouterOptions> openRouter,
+        TimeProvider time,
+        ILogger<AiQuotaService> logger)
+    {
+        _db = db;
+        _currentUser = currentUser;
+        _tracker = tracker;
+        _limits = limits.Value;
+        _openRouter = openRouter.Value;
+        _time = time;
+        _logger = logger;
+    }
+
+    // ------------------------------------------------------------ adlar və limitlər
+
+    public static string Key(AiFeature feature) => feature switch
+    {
+        AiFeature.Card => "card",
+        AiFeature.OpenGrade => "openGrade",
+        AiFeature.Solve => "solve",
+        AiFeature.KeyExtract => "keyExtract",
+        AiFeature.Criteria => "criteria",
+        AiFeature.Standards => "standards",
+        AiFeature.Syllabus => "syllabus",
+        _ => feature.ToString()
+    };
+
+    public static string Label(AiFeature feature) => feature switch
+    {
+        AiFeature.Card => "Kart oxuma",
+        AiFeature.OpenGrade => "Açıq sual yoxlaması",
+        AiFeature.Solve => "Sual vərəqindən açar",
+        AiFeature.KeyExtract => "Açarı fayldan oxuma",
+        AiFeature.Criteria => "Meyarı şəkildən oxuma",
+        AiFeature.Standards => "Standartları oxuma",
+        AiFeature.Syllabus => "Təlim proqramı (admin)",
+        _ => feature.ToString()
+    };
+
+    /// <summary>Baza limit və dövr: aylıq (true), ümumi (false); null — limitsiz.</summary>
+    private (int Limit, bool Monthly)? BaseLimit(AiFeature feature) => feature switch
+    {
+        AiFeature.Card => (_limits.CardsPerMonth, true),
+        AiFeature.OpenGrade => (_limits.OpenGradeTotal, false),
+        AiFeature.Solve => (_limits.SolveTotal, false),
+        AiFeature.KeyExtract => (_limits.KeyExtractPerMonth, true),
+        AiFeature.Criteria => (_limits.CriteriaPerMonth, true),
+        AiFeature.Standards => (_limits.StandardsPerMonth, true),
+        _ => null
+    };
+
+    private string ExhaustedMessage(AiFeature feature) => feature switch
+    {
+        AiFeature.Card =>
+            "Bu ayın kart limiti bitdi, gələn ayın 1-də yenilənəcək. Cavabları əllə qeyd edə bilərsiniz.",
+        AiFeature.OpenGrade =>
+            "Pulsuz yoxlamalarınız bitdi. Balı əllə yaza bilərsiniz. Daha çox yoxlama üçün bizimlə əlaqə saxlayın.",
+        AiFeature.Solve =>
+            "Sual vərəqindən açar çıxarmaq üçün pulsuz limitiniz bitdi. Açarı əllə qeyd edə bilərsiniz. " +
+            "Daha çox üçün bizimlə əlaqə saxlayın.",
+        _ =>
+            $"Bu ay üçün \"{Label(feature)}\" limiti bitdi, gələn ayın 1-də yenilənəcək. Məlumatı əllə daxil edə bilərsiniz."
+    };
+
+    private const string GlobalPausedMessage =
+        "Bu gün AI funksiyaları müvəqqəti dayandırılıb, sabah bərpa olunacaq. Cavabları və balları əllə qeyd edə bilərsiniz.";
+
+    // ------------------------------------------------------------ vaxt sərhədləri (Bakı vaxtı)
+
+    private TimeSpan Offset => TimeSpan.FromHours(_limits.TimeZoneOffsetHours);
+    private DateTime NowUtc => _time.GetUtcNow().UtcDateTime;
+    private DateTime LocalNow => NowUtc + Offset;
+    private DateTime DayStartUtc => DateTime.SpecifyKind(LocalNow.Date - Offset, DateTimeKind.Utc);
+
+    private DateTime MonthStartUtc =>
+        DateTime.SpecifyKind(new DateTime(LocalNow.Year, LocalNow.Month, 1) - Offset, DateTimeKind.Utc);
+
+    private DateTime NextMonthStartUtc =>
+        DateTime.SpecifyKind(new DateTime(LocalNow.Year, LocalNow.Month, 1).AddMonths(1) - Offset, DateTimeKind.Utc);
+
+    private DateTime WeekStartUtc
+    {
+        get
+        {
+            var local = LocalNow.Date;
+            var daysSinceMonday = ((int)local.DayOfWeek + 6) % 7;
+            return DateTime.SpecifyKind(local.AddDays(-daysSinceMonday) - Offset, DateTimeKind.Utc);
+        }
+    }
+
+    // ------------------------------------------------------------ limit nəzarəti
+
+    public async Task<T> RunAsync<T>(AiFeature feature, int images, Func<Task<T>> call, CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+        await EnsureAllowedAsync(userId, feature, ct);
+
+        _tracker.Reset();
+        try
+        {
+            var result = await call();
+            await LogAsync(userId, feature, images, success: true, CancellationToken.None);
+            return result;
+        }
+        catch
+        {
+            // Sorğu göndərilibsə xərc yarana bilər — qeydə düşür, amma müəllimin limitindən getmir.
+            if (_tracker.Sent)
+            {
+                await LogAsync(userId, feature, images, success: false, CancellationToken.None);
+            }
+
+            throw;
+        }
+    }
+
+    private async Task EnsureAllowedAsync(Guid userId, AiFeature feature, CancellationToken ct)
+    {
+        var dayStart = DayStartUtc;
+        var today = await _db.AiUsageLogs.CountAsync(l => l.CreatedAt >= dayStart, ct);
+        if (today >= _limits.GlobalDailyRequests)
+        {
+            _logger.LogWarning(
+                "AI gündəlik ümumi limiti ({Limit}) dolub — sorğu göndərilmədi ({Feature}).",
+                _limits.GlobalDailyRequests, Key(feature));
+            throw new AiQuotaExceededException(GlobalPausedMessage);
+        }
+
+        if (_currentUser.IsAdmin)
+        {
+            return;
+        }
+
+        var quota = await ComputeAsync(userId, feature, ct);
+        if (quota is not null && quota.Remaining <= 0)
+        {
+            throw new AiQuotaExceededException(ExhaustedMessage(feature));
+        }
+    }
+
+    private async Task<AiFeatureQuotaDto?> ComputeAsync(Guid userId, AiFeature feature, CancellationToken ct)
+    {
+        var baseLimit = BaseLimit(feature);
+        if (baseLimit is null)
+        {
+            return null;
+        }
+
+        var (limit, monthly) = baseLimit.Value;
+        var monthStart = MonthStartUtc;
+
+        var usedQuery = _db.AiUsageLogs.Where(l => l.UserId == userId && l.Feature == feature && l.Success);
+        var grantQuery = _db.AiQuotaGrants.Where(g => g.UserId == userId && g.Feature == feature);
+
+        if (monthly)
+        {
+            usedQuery = usedQuery.Where(l => l.CreatedAt >= monthStart);
+            grantQuery = grantQuery.Where(g => g.PeriodStart == monthStart);
+        }
+        else
+        {
+            grantQuery = grantQuery.Where(g => g.PeriodStart == null);
+        }
+
+        var used = await usedQuery.CountAsync(ct);
+        var extra = await grantQuery.SumAsync(g => (int?)g.Amount, ct) ?? 0;
+        var total = limit + extra;
+
+        return new AiFeatureQuotaDto(
+            Key(feature),
+            Label(feature),
+            monthly ? "month" : "total",
+            total,
+            used,
+            Math.Max(0, total - used),
+            monthly ? NextMonthStartUtc : null);
+    }
+
+    private async Task<IReadOnlyList<AiFeatureQuotaDto>> ComputeAllAsync(Guid userId, CancellationToken ct)
+    {
+        var list = new List<AiFeatureQuotaDto>();
+        foreach (var feature in TeacherFeatures)
+        {
+            var quota = await ComputeAsync(userId, feature, ct);
+            if (quota is not null)
+            {
+                list.Add(quota);
+            }
+        }
+
+        return list;
+    }
+
+    private async Task LogAsync(Guid userId, AiFeature feature, int images, bool success, CancellationToken ct)
+    {
+        var usage = _tracker.Usage;
+        var prompt = usage?.PromptTokens ?? 0;
+        var completion = usage?.CompletionTokens ?? 0;
+        var estimated = usage?.CostUsd is null;
+        var cost = usage?.CostUsd
+                   ?? (prompt * _limits.InputPricePerMillionTokens + completion * _limits.OutputPricePerMillionTokens)
+                   / 1_000_000m;
+
+        _db.AiUsageLogs.Add(new AiUsageLog
+        {
+            UserId = userId,
+            Feature = feature,
+            CreatedAt = NowUtc,
+            Success = success,
+            Model = usage?.Model ?? _openRouter.VisionModel,
+            PromptTokens = prompt,
+            CompletionTokens = completion,
+            CostUsd = Math.Round(cost, 6),
+            CostEstimated = estimated,
+            Images = images
+        });
+
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            // Qeyd yazılmasa da müəllimin nəticəsi itməsin.
+            _logger.LogError(ex, "AI istifadə qeydi yazılmadı ({Feature}).", Key(feature));
+        }
+    }
+
+    // ------------------------------------------------------------ müəllim üçün
+
+    public async Task<AiQuotaDto> GetMyQuotaAsync(CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+        var dayStart = DayStartUtc;
+        var today = await _db.AiUsageLogs.CountAsync(l => l.CreatedAt >= dayStart, ct);
+
+        return new AiQuotaDto(
+            await ComputeAllAsync(userId, ct),
+            today >= _limits.GlobalDailyRequests,
+            _currentUser.IsAdmin);
+    }
+
+    // ------------------------------------------------------------ admin
+
+    public async Task<AiUsageSummaryDto> GetSummaryAsync(CancellationToken ct)
+    {
+        var dayStart = DayStartUtc;
+        var weekStart = WeekStartUtc;
+        var monthStart = MonthStartUtc;
+
+        async Task<AiPeriodTotalsDto> Totals(string period, DateTime from)
+        {
+            var rows = await _db.AiUsageLogs.AsNoTracking()
+                .Where(l => l.CreatedAt >= from)
+                .Select(l => new { l.Success, l.PromptTokens, l.CompletionTokens, l.CostUsd })
+                .ToListAsync(ct);
+            return new AiPeriodTotalsDto(
+                period,
+                rows.Count,
+                rows.Count(r => !r.Success),
+                rows.Sum(r => r.PromptTokens),
+                rows.Sum(r => r.CompletionTokens),
+                rows.Sum(r => r.CostUsd));
+        }
+
+        var totals = new List<AiPeriodTotalsDto>
+        {
+            await Totals("today", dayStart),
+            await Totals("week", weekStart),
+            await Totals("month", monthStart)
+        };
+
+        var monthRows = await _db.AiUsageLogs.AsNoTracking()
+            .Where(l => l.CreatedAt >= monthStart)
+            .Select(l => new { l.Feature, l.CostUsd })
+            .ToListAsync(ct);
+        var features = monthRows
+            .GroupBy(r => r.Feature)
+            .OrderBy(g => g.Key)
+            .Select(g => new AiFeatureTotalsDto(Key(g.Key), Label(g.Key), g.Count(), g.Sum(r => r.CostUsd)))
+            .ToList();
+
+        // Qeydlər azdır (gündəlik ümumi limit var) — qruplaşdırma yaddaşda aparılır.
+        var userRows = await _db.AiUsageLogs.AsNoTracking()
+            .Where(l => l.UserId != null)
+            .Select(l => new { UserId = l.UserId!.Value, l.CreatedAt, l.CostUsd })
+            .ToListAsync(ct);
+        var perUser = userRows
+            .GroupBy(l => l.UserId)
+            .Select(g => new
+            {
+                UserId = g.Key,
+                RequestsThisMonth = g.Count(l => l.CreatedAt >= monthStart),
+                CostThisMonth = g.Where(l => l.CreatedAt >= monthStart).Sum(l => l.CostUsd),
+                CostTotal = g.Sum(l => l.CostUsd),
+                LastUsedAt = (DateTime?)g.Max(l => l.CreatedAt)
+            })
+            .ToList();
+
+        var granted = await _db.AiQuotaGrants.AsNoTracking().Select(g => g.UserId).Distinct().ToListAsync(ct);
+        var userIds = perUser.Select(u => u.UserId).Union(granted).ToList();
+        var users = await _db.Users.AsNoTracking()
+            .Where(u => userIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.FullName, u.Email })
+            .ToDictionaryAsync(u => u.Id, ct);
+
+        var teachers = new List<AiTeacherUsageDto>();
+        foreach (var id in userIds)
+        {
+            var stats = perUser.FirstOrDefault(u => u.UserId == id);
+            users.TryGetValue(id, out var user);
+            teachers.Add(new AiTeacherUsageDto(
+                id,
+                user?.FullName ?? "(silinmiş istifadəçi)",
+                user?.Email ?? string.Empty,
+                stats?.RequestsThisMonth ?? 0,
+                stats?.CostThisMonth ?? 0,
+                stats?.CostTotal ?? 0,
+                stats?.LastUsedAt,
+                await ComputeAllAsync(id, ct)));
+        }
+
+        var todayCount = totals[0].Requests;
+        DateTime? pausedAt = null;
+        if (todayCount >= _limits.GlobalDailyRequests && _limits.GlobalDailyRequests > 0)
+        {
+            pausedAt = await _db.AiUsageLogs.AsNoTracking()
+                .Where(l => l.CreatedAt >= dayStart)
+                .OrderBy(l => l.CreatedAt)
+                .Skip(_limits.GlobalDailyRequests - 1)
+                .Select(l => (DateTime?)l.CreatedAt)
+                .FirstOrDefaultAsync(ct);
+        }
+
+        var recentRows = await _db.AiUsageLogs.AsNoTracking()
+            .OrderByDescending(l => l.CreatedAt)
+            .Take(40)
+            .Select(l => new
+            {
+                l.CreatedAt, l.UserId, l.Feature, l.Success, l.Model, l.PromptTokens,
+                l.CompletionTokens, l.CostUsd, l.CostEstimated, l.Images
+            })
+            .ToListAsync(ct);
+        var recentUserIds = recentRows.Where(r => r.UserId != null).Select(r => r.UserId!.Value).Distinct().ToList();
+        var recentUsers = await _db.Users.AsNoTracking()
+            .Where(u => recentUserIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.FullName, u.Email })
+            .ToDictionaryAsync(u => u.Id, ct);
+
+        var recent = recentRows.Select(r =>
+        {
+            var user = r.UserId is { } uid && recentUsers.TryGetValue(uid, out var found) ? found : null;
+            return new AiUsageLogDto(
+                r.CreatedAt, user?.FullName, user?.Email, Key(r.Feature), Label(r.Feature), r.Success, r.Model,
+                r.PromptTokens, r.CompletionTokens, r.CostUsd, r.CostEstimated, r.Images);
+        }).ToList();
+
+        return new AiUsageSummaryDto(
+            _openRouter.VisionModel,
+            new AiLimitSettingsDto(
+                _limits.CardsPerMonth, _limits.OpenGradeTotal, _limits.SolveTotal, _limits.KeyExtractPerMonth,
+                _limits.CriteriaPerMonth, _limits.StandardsPerMonth, _limits.GlobalDailyRequests,
+                _limits.MaxImagesPerRequest),
+            todayCount,
+            todayCount >= _limits.GlobalDailyRequests,
+            pausedAt,
+            totals,
+            features,
+            teachers.OrderByDescending(t => t.CostThisMonthUsd).ThenBy(t => t.FullName).ToList(),
+            recent);
+    }
+
+    public async Task<AiQuotaDto> GrantAsync(GrantAiQuotaRequest request, CancellationToken ct)
+    {
+        var email = request.Email.Trim();
+        var normalized = email.ToUpperInvariant();
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalized || u.Email == email, ct)
+                   ?? throw new NotFoundException("Bu e-poçtla müəllim tapılmadı.");
+
+        var feature = TeacherFeatures.FirstOrDefault(f => string.Equals(Key(f), request.Feature, StringComparison.OrdinalIgnoreCase));
+        if (feature == default)
+        {
+            throw new ValidationFailedException("feature", "Funksiya düzgün seçilməyib.");
+        }
+
+        if (request.Amount is < 1 or > 10_000)
+        {
+            throw new ValidationFailedException("amount", "Əlavə say 1-10000 aralığında olmalıdır.");
+        }
+
+        var monthly = BaseLimit(feature)!.Value.Monthly;
+        _db.AiQuotaGrants.Add(new AiQuotaGrant
+        {
+            UserId = user.Id,
+            Feature = feature,
+            Amount = request.Amount,
+            PeriodStart = monthly ? MonthStartUtc : null,
+            Note = request.Note?.Trim() ?? string.Empty,
+            GrantedBy = _currentUser.UserId,
+            CreatedAt = NowUtc
+        });
+        await _db.SaveChangesAsync(ct);
+
+        return new AiQuotaDto(await ComputeAllAsync(user.Id, ct), false, false);
+    }
+}

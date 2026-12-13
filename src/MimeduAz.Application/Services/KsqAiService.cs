@@ -3,6 +3,7 @@ using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Options;
 using MimeduAz.Application.Common.Utilities;
+using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Services;
 
@@ -31,7 +32,6 @@ public interface IKsqAiService
 
 public sealed class KsqAiService : IKsqAiService
 {
-    public const int MaxImages = 10;
     public const int MaxTextLength = 80_000;
 
     private static readonly string[] AllowedImageTypes = { "image/jpeg", "image/png", "image/webp" };
@@ -40,17 +40,23 @@ public sealed class KsqAiService : IKsqAiService
     private readonly ICurrentUserService _currentUser;
     private readonly IKsqScanRateLimiter _rateLimiter;
     private readonly KsqOptions _options;
+    private readonly IAiQuotaService _quota;
+    private readonly int _maxImages;
 
     public KsqAiService(
         IKsqAiClient client,
         ICurrentUserService currentUser,
         IKsqScanRateLimiter rateLimiter,
-        IOptions<KsqOptions> options)
+        IOptions<KsqOptions> options,
+        IAiQuotaService quota,
+        IOptions<AiLimitsOptions> limits)
     {
         _client = client;
         _currentUser = currentUser;
         _rateLimiter = rateLimiter;
         _options = options.Value;
+        _quota = quota;
+        _maxImages = Math.Max(1, limits.Value.MaxImagesPerRequest);
     }
 
     public async Task<string> ExtractKeyAsync(
@@ -75,7 +81,11 @@ public sealed class KsqAiService : IKsqAiService
         }
 
         // Həll daha uzun çəkir və daha uzun cavab yazır.
-        return await _client.CompleteJsonAsync(prompt, files, solve ? 12_000 : 8_000, solve ? 170 : 120, ct);
+        return await _quota.RunAsync(
+            solve ? AiFeature.Solve : AiFeature.KeyExtract,
+            files.Count,
+            () => _client.CompleteJsonAsync(prompt, files, solve ? 12_000 : 8_000, solve ? 170 : 120, ct),
+            ct);
     }
 
     public async Task<string> ReadCriteriaAsync(
@@ -84,8 +94,11 @@ public sealed class KsqAiService : IKsqAiService
         ValidateQuestion(questionNo, maxPoints);
         var files = await ReadImagesAsync(images, allowEmpty: false, ct);
 
-        return await _client.CompleteJsonAsync(
-            KsqAiPrompts.Criteria(questionNo, maxPoints, files.Count), files, 3_000, 90, ct);
+        return await _quota.RunAsync(
+            AiFeature.Criteria,
+            files.Count,
+            () => _client.CompleteJsonAsync(KsqAiPrompts.Criteria(questionNo, maxPoints, files.Count), files, 3_000, 90, ct),
+            ct);
     }
 
     public async Task<string> GradeOpenAsync(
@@ -105,7 +118,11 @@ public sealed class KsqAiService : IKsqAiService
 
         var files = await ReadImagesAsync(images, allowEmpty: false, ct);
 
-        return await _client.CompleteJsonAsync(KsqAiPrompts.Grade(input), files, 4_000, 120, ct);
+        return await _quota.RunAsync(
+            AiFeature.OpenGrade,
+            files.Count,
+            () => _client.CompleteJsonAsync(KsqAiPrompts.Grade(input), files, 4_000, 120, ct),
+            ct);
     }
 
     public async Task<string> ReadStandardsAsync(IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct)
@@ -119,7 +136,11 @@ public sealed class KsqAiService : IKsqAiService
             prompt += "\n\n---\n" + cleanText;
         }
 
-        return await _client.CompleteJsonAsync(prompt, files, 3_000, 90, ct);
+        return await _quota.RunAsync(
+            AiFeature.Standards,
+            files.Count,
+            () => _client.CompleteJsonAsync(prompt, files, 3_000, 90, ct),
+            ct);
     }
 
     // ------------------------------------------------------------ köməkçilər
@@ -162,9 +183,9 @@ public sealed class KsqAiService : IKsqAiService
             throw new ValidationFailedException("images", "Ən azı bir şəkil seçin.");
         }
 
-        if (images.Count > MaxImages)
+        if (images.Count > _maxImages)
         {
-            throw new ValidationFailedException("images", $"Bir dəfəyə ən çox {MaxImages} şəkil göndərmək olar.");
+            throw new ValidationFailedException("images", $"Bir yoxlamaya ən çox {_maxImages} şəkil göndərmək olar.");
         }
 
         foreach (var image in images)

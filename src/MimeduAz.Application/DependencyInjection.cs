@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.Configure<CertificateOptions>(configuration.GetSection(CertificateOptions.SectionName));
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
         services.Configure<KsqOptions>(configuration.GetSection(KsqOptions.SectionName));
+        services.Configure<AiLimitsOptions>(configuration.GetSection(AiLimitsOptions.SectionName));
         services.Configure<GoogleAuthOptions>(configuration.GetSection(GoogleAuthOptions.SectionName));
         services.Configure<PaymentOptions>(configuration.GetSection(PaymentOptions.SectionName));
         services.Configure<AzeriCardOptions>(configuration.GetSection(AzeriCardOptions.SectionName));
@@ -49,6 +50,8 @@ public static class DependencyInjection
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IKsqService, KsqService>();
         services.AddScoped<IKsqAiService, KsqAiService>();
+        services.AddScoped<IAiUsageTracker, AiUsageTracker>();
+        services.AddScoped<IAiQuotaService, AiQuotaService>();
         services.AddScoped<ITrainingSyllabusAiService, TrainingSyllabusAiService>();
         services.AddScoped<OrderFulfillment>();
         services.AddScoped<IPaymentService, PaymentService>();

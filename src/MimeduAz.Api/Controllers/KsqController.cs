@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MimeduAz.Application.Services;
+using MimeduAz.Contracts.Ai;
 using MimeduAz.Contracts.Common;
 using MimeduAz.Contracts.Ksq;
 using MimeduAz.Domain.Constants;
@@ -19,12 +20,23 @@ public sealed class KsqController : ControllerBase
 {
     private readonly IKsqService _ksq;
     private readonly IKsqAiService _ai;
+    private readonly IAiQuotaService _quota;
 
-    public KsqController(IKsqService ksq, IKsqAiService ai)
+    public KsqController(IKsqService ksq, IKsqAiService ai, IAiQuotaService quota)
     {
         _ksq = ksq;
         _ai = ai;
+        _quota = quota;
     }
+
+    /// <summary>
+    /// Müəllimin AI limitləri: hər funksiya üzrə limit, istifadə və qalan say;
+    /// saytın gündəlik ümumi limiti dolubsa <c>globalPaused</c>.
+    /// </summary>
+    [HttpGet("ai/quota")]
+    [ProducesResponseType(typeof(AiQuotaDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<AiQuotaDto>> Quota(CancellationToken ct) =>
+        Ok(await _quota.GetMyQuotaAsync(ct));
 
     // ------------------------------------------------------------ Testlər
 

@@ -1,0 +1,43 @@
+namespace MimeduAz.Application.Common.Options;
+
+/// <summary>
+/// AI limitləri — hamısı bir yerdə. appsettings.json-da "AiLimits" bölməsi və ya Render-də
+/// mühit dəyişəni ilə dəyişdirilir, məs. <c>AiLimits__CardsPerMonth=300</c>.
+/// Aylıq sayğaclar hər ayın 1-də (Bakı vaxtı) sıfırlanır. Admin rolu müəllim limitlərinə tabe deyil,
+/// amma gündəlik ümumi limitə tabedir.
+/// </summary>
+public sealed class AiLimitsOptions
+{
+    public const string SectionName = "AiLimits";
+
+    /// <summary>Cavab kartının şəkildən oxunması — müəllim başına ayda.</summary>
+    public int CardsPerMonth { get; set; } = 250;
+
+    /// <summary>Açıq sualın AI ilə yoxlanması — müəllim başına ÜMUMİLİKDƏ (bir dəfəlik sınaq).</summary>
+    public int OpenGradeTotal { get; set; } = 5;
+
+    /// <summary>Sual vərəqindən açar çıxarmaq (AI həll edir) — müəllim başına ÜMUMİLİKDƏ.</summary>
+    public int SolveTotal { get; set; } = 2;
+
+    /// <summary>Açarı Word faylından / şəkildən oxumaq — ayda.</summary>
+    public int KeyExtractPerMonth { get; set; } = 20;
+
+    /// <summary>Meyarı şəkildən oxumaq — ayda.</summary>
+    public int CriteriaPerMonth { get; set; } = 20;
+
+    /// <summary>Standartları KSQ vərəqindən oxumaq — ayda.</summary>
+    public int StandardsPerMonth { get; set; } = 20;
+
+    /// <summary>Bütün sayt üzrə gündə ən çox AI sorğusu (uğursuzlar da sayılır). Dolanda o gün AI hamı üçün dayanır.</summary>
+    public int GlobalDailyRequests { get; set; } = 300;
+
+    /// <summary>Bir AI sorğusuna ən çox neçə şəkil göndərilə bilər.</summary>
+    public int MaxImagesPerRequest { get; set; } = 3;
+
+    /// <summary>Gün və ay sərhədləri üçün saat qurşağı (Bakı = +4).</summary>
+    public int TimeZoneOffsetHours { get; set; } = 4;
+
+    /// <summary>OpenRouter xərci qaytarmayanda təxmini hesab üçün qiymət (USD / 1 milyon token).</summary>
+    public decimal InputPricePerMillionTokens { get; set; } = 1m;
+    public decimal OutputPricePerMillionTokens { get; set; } = 5m;
+}
