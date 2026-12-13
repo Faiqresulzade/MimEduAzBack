@@ -101,3 +101,41 @@ Təlimat artifaktdakı ilə eynidir. Cavaba yeni sahələr əlavə olundu, köhn
 - `aciqBal[]` — müəllimin kartda açıq suallara yazdığı bal,
 - `eminlik` — `yüksək` / `orta` / `aşağı`.
 İki işarəli ("X") və görünməyən suallar `unsure`-dadır. `aciqCavablar` artıq boş gəlir.
+
+---
+
+## 7. AI limitləri və xərc nəzarəti (13.12.2026)
+
+Sayt pulsuz reklam versiyasıdır — AI xərci nəzarətdə saxlanır. **Bütün AI çağırışları `IAiQuotaService`-dən keçir**
+(`KsqService.ScanAsync`, `KsqAiService`, `TrainingSyllabusAiService`):
+
+1. Sorğudan **əvvəl** bazada yoxlanır: saytın gündəlik ümumi limiti, sonra müəllimin limiti. Bitibsə 429, sorğu AI-a getmir.
+2. **Yalnız uğurlu** sorğu müəllimin sayğacına düşür. Göndərilib xəta qaytaran sorğu yalnız xərc qeydinə yazılır.
+3. Hər sorğu `ai_usage_logs`-a yazılır: tarix, müəllim, funksiya, model, token, xərc (OpenRouter `usage.cost`; yoxdursa token qiymətinə görə təxmini), şəkil sayı. Şəkil/mətn saxlanmır.
+
+### Limitlər — `appsettings.json` → `AiLimits` (Render-də `AiLimits__Ad=dəyər`)
+
+| Ayar | Default | Qeyd |
+|---|---|---|
+| `CardsPerMonth` | 250 | kart oxuma, ayda |
+| `OpenGradeTotal` | 5 | açıq sual yoxlaması, ümumilikdə (təkrar yoxlama da sayılır) |
+| `SolveTotal` | 2 | sual vərəqindən açar, ümumilikdə |
+| `KeyExtractPerMonth` / `CriteriaPerMonth` / `StandardsPerMonth` | 20 | ayda |
+| `GlobalDailyRequests` | 300 | bütün sayt, gündə; dolanda AI hamı üçün dayanır |
+| `MaxImagesPerRequest` | 3 | bir sorğuya şəkil |
+| `TimeZoneOffsetHours` | 4 | gün/ay sərhədi Bakı vaxtı ilə (ay 1-də 00:00) |
+| `Input/OutputPricePerMillionTokens` | 1 / 5 | yalnız təxmini xərc üçün |
+
+Admin rolu müəllim limitlərinə tabe deyil, gündəlik ümumi limitə tabedir.
+
+### Endpoint-lər
+
+- `GET /ksq/ai/quota` — müəllimin hər funksiya üzrə limiti, istifadəsi, qalanı; `globalPaused`, `unlimited`.
+- `GET /admin/ai-usage` — bu gün/həftə/ay xərc, funksiyalar, müəllimlər, son 40 sorğu, gündəlik limit qeydi.
+- `POST /admin/ai-usage/grants` — `{email, feature, amount, note}`; aylıq funksiyada yalnız cari ay, ümumidə daimi (`ai_quota_grants`).
+
+### Sayt
+
+Hər AI düyməsinin yanında qalan say; limit bitəndə düymə bağlanır və izah yazılır. Açıq sual artıq
+avtomatik yoxlanmır — yalnız "AI ilə yoxla" basılanda. Kart limiti bitəndə şəkil AI-a getmir, cavablar əllə
+qeyd olunur; "Kartı əllə daxil et" düyməsi də var. Şəkillər 1600 px / JPEG 80%. Admin: `/admin/ai-xerci`.
