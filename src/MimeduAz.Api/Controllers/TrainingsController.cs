@@ -14,8 +14,43 @@ namespace MimeduAz.Api.Controllers;
 public sealed class TrainingsController : ControllerBase
 {
     private readonly ITrainingService _trainings;
+    private readonly ITrainingSyllabusAiService _syllabusAi;
 
-    public TrainingsController(ITrainingService trainings) => _trainings = trainings;
+    public TrainingsController(ITrainingService trainings, ITrainingSyllabusAiService syllabusAi)
+    {
+        _trainings = trainings;
+        _syllabusAi = syllabusAi;
+    }
+
+    /// <summary>
+    /// Adı, təsviri və posterə görə proqram maddələri təklif edir (saxlamır). Yalnız Admin.
+    /// multipart: name, description, format?, metaLabel?, durationHours?, poster? (şəkil).
+    /// </summary>
+    [HttpPost("ai/syllabus")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [RequestSizeLimit(12 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(TrainingSyllabusSuggestion), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<TrainingSyllabusSuggestion>> SuggestSyllabus(
+        [FromForm] string? name,
+        [FromForm] string? description,
+        [FromForm] string? format,
+        [FromForm] string? metaLabel,
+        [FromForm] int? durationHours,
+        IFormFile? poster,
+        CancellationToken ct)
+    {
+        var input = new TrainingSyllabusInput(name ?? string.Empty, description ?? string.Empty, format, metaLabel, durationHours);
+        if (poster is null || poster.Length == 0)
+        {
+            return Ok(await _syllabusAi.SuggestAsync(input, null, ct));
+        }
+
+        await using var stream = poster.OpenReadStream();
+        return Ok(await _syllabusAi.SuggestAsync(
+            input, new TrainingPosterImage(stream, poster.ContentType ?? string.Empty, poster.Length), ct));
+    }
 
     /// <summary>Bütün təlimlərin siyahısı (tutulmuş/qalan yerlər və dərs sayı ilə).</summary>
     [HttpGet]

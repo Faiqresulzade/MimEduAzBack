@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IKsqService, KsqService>();
         services.AddScoped<IKsqAiService, KsqAiService>();
+        services.AddScoped<ITrainingSyllabusAiService, TrainingSyllabusAiService>();
         services.AddScoped<OrderFulfillment>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IPayoutService, PayoutService>();
