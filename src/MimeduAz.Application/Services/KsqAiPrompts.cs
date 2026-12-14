@@ -28,7 +28,7 @@ public static class KsqAiPrompts
         If the document contains keys for BOTH variants, return both.
         Reply with ONLY this JSON:
         {"variantlar":[{"ad": string|null, "variant": "A"|"B"|null, "qapali":[{"n": number, "cavab": "A"|"B"|"C"|"D"|"E"|null, "bal": number|null, "standart": string|null}], "aciq":[{"n": number, "bal": number|null, "standart": string|null, "sual": string|null, "meyar": string|null, "cavab": string|null}]}], "qeyd": "short note in Azerbaijani, or empty string"}
-        For open questions: "sual" = the question text as printed; "meyar" = its assessment criteria ("meyar", "qiymətləndirmə meyarı", "критерии") with the points of each criterion, one per line like "1) ... — 6 bal"; "cavab" = the correct answer or model solution ONLY if the teacher's key prints it, else null.
+        For open questions: "sual" = the question text as printed; "meyar" = ONLY if the document prints an assessment-criteria table or list for that question ("meyar", "qiymətləndirmə meyarı", "критерии"), copy it exactly as printed, each criterion with its points, one per line like "1) ... — 6 bal"; if no criteria are printed for that question, "meyar" MUST be null. NEVER write criteria yourself — not from the curriculum standards, learning outcomes, the question text or the answer. "cavab" = the correct answer or model solution ONLY if the teacher's key prints it, else null.
         "standart" is the curriculum standard code printed next to that question (e.g. "1.1.2"), or null.
         List every closed question in order. Use null where something is not stated.
         """;
@@ -40,7 +40,7 @@ public static class KsqAiPrompts
         Also note the test title, the variant (A or B) if printed, the open (written) questions by number, and the points (bal) per question if printed. Do not solve open questions.
         Reply with ONLY this JSON:
         {"variantlar":[{"ad": string|null, "variant": "A"|"B"|null, "qapali":[{"n": number, "cavab": "A"|"B"|"C"|"D"|"E"|null, "bal": number|null, "eminlik": "yüksək"|"orta"|"aşağı", "standart": string|null}], "aciq":[{"n": number, "bal": number|null, "standart": string|null, "sual": string|null, "meyar": string|null, "cavab": string|null}]}], "qeyd": "short note in Azerbaijani (e.g. which pages/questions were cut off), or empty string"}
-        For open questions: "sual" = the question text; "meyar" = its printed assessment criteria with points per criterion, one per line like "1) ... — 6 bal" (null if none printed); "cavab" = YOUR OWN short worked solution with the final answer, written in Azerbaijani.
+        For open questions: "sual" = the question text; "meyar" = ALWAYS null (the teacher enters the criteria herself — never write criteria, not from the standards, the question or your solution); "cavab" = YOUR OWN short worked solution with the final answer, written in Azerbaijani.
         List every closed question in order; use null for an answer only if the question is unreadable.
         """;
 
@@ -51,7 +51,7 @@ public static class KsqAiPrompts
         - "sual": the question text, if it is visible in the photo, else null.
         - "cavab": the correct answer or model solution, ONLY if it is printed, else null. Do not solve the question.
         - "cem": the sum of the criteria points, a number.
-        Write chemical formulas as they are printed. Do not invent criteria that are not in the photo.
+        Write chemical formulas as they are printed. Copy ONLY what is written in the photo: do not add any criterion, point value or level that is not there, do not derive criteria from standards or from the question, and do not solve the question. If no criteria are visible, "meyar" is null.
         Reply with ONLY this JSON: {"meyar": string|null, "sual": string|null, "cavab": string|null, "cem": number|null, "qeyd": "short note in Azerbaijani, or empty string"}
         """;
 
@@ -69,12 +69,13 @@ public static class KsqAiPrompts
             You are an experienced, fair school teacher in Azerbaijan grading ONE open (written) question of a test (KSQ) from photo(s) of a student's work.
             Question number: {{no}}. Maximum points: {{Num(input.MaxPoints)}}.
             {{question}}
-            Assessment criteria (meyar) — award points ONLY according to these:
+            Assessment criteria (meyar) written by the teacher — points are awarded ONLY according to these criteria.
+            Do not give points for anything that is not in these criteria, and do not add new criteria:
             {{input.Meyar.Trim()}}
             {{answer}}
             Instructions:
             - Find the student's handwritten answer to question {{no}} in the photo(s); it may be in Azerbaijani or Russian. Ignore other questions.
-            - Grade each criterion separately. Give partial points only where the criteria allow it. Never exceed a criterion's points or the maximum.
+            - Grade each criterion of the teacher's list separately, in the same order, one "meyarlar" item per criterion — no extra items. Give partial points only where the criteria allow it. Never exceed a criterion's points or the maximum.
             - Accept correct alternative methods and equivalent forms (another correct formula, equivalent units, reasonable rounding).
             - A blank answer, or text only copied from the question, earns 0.
             - If the student's answer to this question is not visible in the photos at all, set "tapildi": false and "bal": null.
