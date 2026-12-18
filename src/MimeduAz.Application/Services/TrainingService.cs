@@ -123,12 +123,16 @@ public sealed class TrainingService : ITrainingService
 
     public async Task<IReadOnlyList<TrainingDto>> GetAsync(CancellationToken ct)
     {
-        // Arxivdəki təlimləri yalnız admin görür.
+        // Arxivdəki təlimi admin və ona yazılmış istifadəçi görür ("Təlimlərim" bu siyahıdan qurulur);
+        // frontend kataloqda IsArchived olanları göstərmir.
         var includeArchived = _currentUser.IsAdmin;
+        var userId = _currentUser.UserId;
 
         var trainings = await _db.Trainings
             .AsNoTracking()
-            .Where(t => includeArchived || !t.IsArchived)
+            .Where(t => includeArchived
+                || !t.IsArchived
+                || (userId != null && t.Enrollments.Any(e => e.UserId == userId)))
             .OrderBy(t => t.Format)
             .ThenBy(t => t.Name)
             .Select(t => new
