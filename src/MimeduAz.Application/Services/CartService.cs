@@ -135,6 +135,11 @@ public sealed class CartService : ICartService
             .FirstOrDefaultAsync(t => t.Id == trainingId, ct)
             ?? throw NotFoundException.For("Təlim", trainingId);
 
+        if (training.IsArchived)
+        {
+            throw new ConflictException("Bu təlim artıq keçirilib və satışda deyil.");
+        }
+
         var alreadyEnrolled = await _db.Enrollments
             .AnyAsync(e => e.TrainingId == trainingId && e.UserId == userId, ct);
 

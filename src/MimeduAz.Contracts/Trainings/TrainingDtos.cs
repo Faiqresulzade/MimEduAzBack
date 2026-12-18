@@ -21,7 +21,9 @@ public sealed record TrainingDto(
     int LessonCount,
     DateTime CreatedAt,
     /// <summary>Poster şəklinin ünvanı (API-yə nisbi, məs. /uploads/trainings/...). Yoxdursa null.</summary>
-    string? PosterUrl = null);
+    string? PosterUrl = null,
+    /// <summary>Arxivdədir — yalnız admin görür.</summary>
+    bool IsArchived = false);
 
 public sealed record TrainingDetailDto(
     Guid Id,
@@ -39,7 +41,8 @@ public sealed record TrainingDetailDto(
     /// <summary>Cari istifadəçi bu təlimə yazılıbmı — frontend "Dərslərə keç" düyməsi üçün.</summary>
     bool IsEnrolled,
     DateTime CreatedAt,
-    string? PosterUrl = null);
+    string? PosterUrl = null,
+    bool IsArchived = false);
 
 /// <summary>
 /// Təlimin bir dərsi. <see cref="VideoUrl"/> yalnız təlimə yazılmış istifadəçiyə
@@ -146,3 +149,13 @@ public sealed class UpdateTrainingRequest
     /// </summary>
     public List<string>? Syllabus { get; set; }
 }
+
+/// <summary>Təlimə yazılmış istifadəçi (admin üçün).</summary>
+public sealed record TrainingEnrollmentDto(
+    Guid EnrollmentId,
+    Guid UserId,
+    string FullName,
+    string? Email,
+    DateTime EnrolledAt,
+    int ProgressPercent,
+    bool Completed);

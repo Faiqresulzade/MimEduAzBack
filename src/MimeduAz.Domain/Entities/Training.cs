@@ -24,6 +24,12 @@ public class Training
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// Arxivdə olan təlim ümumi siyahıda görünmür və alınmır. Ona yazılanların dərsləri və
+    /// sertifikatları qalır. Keçirilmiş (qeydiyyatı olan) təlimi silmək əvəzinə arxivə çıxarılır.
+    /// </summary>
+    public bool IsArchived { get; set; }
+
     public ICollection<TrainingSyllabusItem> SyllabusItems { get; set; } = new List<TrainingSyllabusItem>();
     public ICollection<TrainingLesson> Lessons { get; set; } = new List<TrainingLesson>();
     public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();

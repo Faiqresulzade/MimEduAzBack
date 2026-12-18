@@ -108,6 +108,41 @@ public sealed class TrainingsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Təlimi arxivə çıxarır (ümumi siyahıda görünmür, alınmır). Yalnız Admin.</summary>
+    [HttpPost("{id:guid}/archive")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(typeof(TrainingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TrainingDetailDto>> Archive(Guid id, CancellationToken ct)
+        => Ok(await _trainings.SetArchivedAsync(id, true, ct));
+
+    /// <summary>Təlimi arxivdən qaytarır. Yalnız Admin.</summary>
+    [HttpDelete("{id:guid}/archive")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(typeof(TrainingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TrainingDetailDto>> Unarchive(Guid id, CancellationToken ct)
+        => Ok(await _trainings.SetArchivedAsync(id, false, ct));
+
+    /// <summary>Təlimə yazılanların siyahısı. Yalnız Admin.</summary>
+    [HttpGet("{id:guid}/enrollments")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(typeof(IReadOnlyList<TrainingEnrollmentDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<TrainingEnrollmentDto>>> GetEnrollments(Guid id, CancellationToken ct)
+        => Ok(await _trainings.GetEnrollmentsAsync(id, ct));
+
+    /// <summary>Bir qeydiyyatı silir (məs. sınaq qeydiyyatı). Yalnız Admin.</summary>
+    [HttpDelete("{id:guid}/enrollments/{enrollmentId:guid}")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RemoveEnrollment(Guid id, Guid enrollmentId, CancellationToken ct)
+    {
+        await _trainings.RemoveEnrollmentAsync(id, enrollmentId, ct);
+        return NoContent();
+    }
+
     /// <summary>Cari istifadəçinin yazıldığı təlimlər (irəliləyiş və sertifikat kodu ilə).</summary>
     /// <summary>Təlimin posterini yükləyir (jpg, png, webp; maks. 5 MB). Yalnız Admin.</summary>
     [HttpPost("{id:guid}/poster")]

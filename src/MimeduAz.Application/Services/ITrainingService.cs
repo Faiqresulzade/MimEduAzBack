@@ -16,6 +16,18 @@ public interface ITrainingService
     /// </summary>
     Task DeleteAsync(Guid id, CancellationToken ct);
 
+    /// <summary>Təlimi arxivə çıxarır və ya arxivdən qaytarır. Yalnız Admin.</summary>
+    Task<TrainingDetailDto> SetArchivedAsync(Guid id, bool archived, CancellationToken ct);
+
+    /// <summary>Təlimə yazılanların siyahısı (ən yenisi əvvəldə). Yalnız Admin.</summary>
+    Task<IReadOnlyList<TrainingEnrollmentDto>> GetEnrollmentsAsync(Guid id, CancellationToken ct);
+
+    /// <summary>
+    /// Bir qeydiyyatı silir (məs. sınaq qeydiyyatı). Dərs irəliləyişi də silinir;
+    /// verilmiş sertifikata toxunulmur. Yalnız Admin.
+    /// </summary>
+    Task RemoveEnrollmentAsync(Guid id, Guid enrollmentId, CancellationToken ct);
+
     /// <summary>Posteri yükləyir (köhnəsi varsa əvəz olunur). Yalnız Admin.</summary>
     Task<TrainingDetailDto> SetPosterAsync(Guid id, TrainingPosterUpload poster, CancellationToken ct);
 

@@ -1411,6 +1411,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("MetaLabel")
                         .IsRequired()
                         .HasMaxLength(100)

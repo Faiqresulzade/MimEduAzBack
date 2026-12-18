@@ -123,8 +123,12 @@ public sealed class TrainingService : ITrainingService
 
     public async Task<IReadOnlyList<TrainingDto>> GetAsync(CancellationToken ct)
     {
+        // Arxivdəki təlimləri yalnız admin görür.
+        var includeArchived = _currentUser.IsAdmin;
+
         var trainings = await _db.Trainings
             .AsNoTracking()
+            .Where(t => includeArchived || !t.IsArchived)
             .OrderBy(t => t.Format)
             .ThenBy(t => t.Name)
             .Select(t => new
@@ -286,6 +290,70 @@ public sealed class TrainingService : ITrainingService
         _logger.LogInformation(
             "Təlim silindi. TrainingId: {TrainingId}, Səbətdən silinən sətir: {CartItems}",
             id, staleCartItems.Count);
+    }
+
+    public async Task<TrainingDetailDto> SetArchivedAsync(Guid id, bool archived, CancellationToken ct)
+    {
+        var training = await _db.Trainings
+            .Include(t => t.SyllabusItems)
+            .FirstOrDefaultAsync(t => t.Id == id, ct)
+            ?? throw NotFoundException.For("Təlim", id);
+
+        training.IsArchived = archived;
+
+        if (archived)
+        {
+            // Arxivdəki təlim alınmamalıdır — kiminsə səbətində qalıbsa çıxarılır.
+            var staleCartItems = await _db.CartItems
+                .Where(i => i.ItemType == CatalogItemType.Training && i.ItemId == id)
+                .ToListAsync(ct);
+            _db.CartItems.RemoveRange(staleCartItems);
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        _logger.LogInformation("Təlim {Action}. TrainingId: {TrainingId}", archived ? "arxivə çıxarıldı" : "arxivdən qaytarıldı", id);
+
+        var seatsTaken = await _db.Enrollments.CountAsync(e => e.TrainingId == id, ct);
+        var lessonCount = await _db.TrainingLessons.CountAsync(l => l.TrainingId == id, ct);
+        return training.ToDetailDto(seatsTaken, lessonCount, false);
+    }
+
+    public async Task<IReadOnlyList<TrainingEnrollmentDto>> GetEnrollmentsAsync(Guid id, CancellationToken ct)
+    {
+        if (!await _db.Trainings.AnyAsync(t => t.Id == id, ct))
+        {
+            throw NotFoundException.For("Təlim", id);
+        }
+
+        return await _db.Enrollments
+            .AsNoTracking()
+            .Where(e => e.TrainingId == id)
+            .OrderByDescending(e => e.EnrolledAt)
+            .Select(e => new TrainingEnrollmentDto(
+                e.Id,
+                e.UserId,
+                e.User != null ? e.User.FullName : string.Empty,
+                e.User != null ? e.User.Email : null,
+                e.EnrolledAt,
+                e.ProgressPercent,
+                e.Status == EnrollmentStatus.Completed))
+            .ToListAsync(ct);
+    }
+
+    public async Task RemoveEnrollmentAsync(Guid id, Guid enrollmentId, CancellationToken ct)
+    {
+        var enrollment = await _db.Enrollments
+            .FirstOrDefaultAsync(e => e.Id == enrollmentId && e.TrainingId == id, ct)
+            ?? throw NotFoundException.For("Qeydiyyat", enrollmentId);
+
+        // Dərs irəliləyişi (LessonCompletion) bazada kaskadla silinir.
+        _db.Enrollments.Remove(enrollment);
+        await _db.SaveChangesAsync(ct);
+
+        _logger.LogInformation(
+            "Təlim qeydiyyatı silindi. TrainingId: {TrainingId}, EnrollmentId: {EnrollmentId}, UserId: {UserId}",
+            id, enrollmentId, enrollment.UserId);
     }
 
     private void ReplaceSyllabus(Training training, IReadOnlyList<string> texts)
