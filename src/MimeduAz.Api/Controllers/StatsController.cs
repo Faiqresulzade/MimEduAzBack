@@ -38,7 +38,7 @@ public sealed class StatsController : ControllerBase
         return Ok(new PlatformStatsDto(
             await approved.CountAsync(ct),
             await _db.UserRoles.CountAsync(ur => ur.RoleId == teacherRoleId, ct),
-            await _db.Trainings.CountAsync(ct),
+            await _db.Trainings.CountAsync(t => !t.IsArchived, ct),
             await approved.SumAsync(r => r.Downloads, ct)));
     }
 }
