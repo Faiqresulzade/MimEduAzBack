@@ -28,6 +28,12 @@ public interface IResourceService
     /// Digər tiplər kimi moderasiyaya (Pending) düşür.
     /// </summary>
     Task<ResourceDetailDto> CreateLinkAsync(CreateResourceLinkRequest request, CancellationToken ct);
+
+    /// <summary>
+    /// Resursu silir. Yalnız müəllifi və ya admin. Satışı və ya imtahan nəticəsi olan resurs
+    /// kataloqdan çıxarılır (Removed), qalanları faylı ilə birlikdə tam silinir.
+    /// </summary>
+    Task DeleteAsync(Guid id, CancellationToken ct);
     Task<ResourceDownloadDto> DownloadAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<ResourceDto>> GetMineAsync(CancellationToken ct);
 

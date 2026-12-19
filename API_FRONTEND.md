@@ -255,6 +255,14 @@ Endirmə/açılış sayını artırır və linki qaytarır. Pulsuz resurs üçü
 ```
 `downloadUrl` API origin-ə nisbətdir — tam linki `${API_ORIGIN}${downloadUrl}` kimi qurun (`/api/v1` prefiksi olmadan, çünki statik fayllar `wwwroot`-dan verilir).
 
+### `DELETE /resources/{id}` 🔒
+Resursu silir — yalnız müəllifi və ya Admin. Cavab: `204 No Content`.
+- Sifarişi və ya imtahan nəticəsi **yoxdursa** — qeyd, imtahan və fayl tam silinir.
+- **Varsa** — kataloqdan, axtarışdan və "Resurslarım"dan çıxır, yeni satış olmur; əvvəl alanlar
+  onu `GET /resources/purchased` və `POST /resources/{id}/download` ilə açmağa davam edir.
+
+Xəta: `403` (başqasının resursu), `404` (mövcud deyil və ya artıq silinib).
+
 ### `GET /resources/mine` 🔒
 Cari istifadəçinin bütün resursları (bütün statuslar daxil) — `ResourceDto[]`.
 

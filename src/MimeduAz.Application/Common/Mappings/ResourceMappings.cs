@@ -1,5 +1,6 @@
 using MimeduAz.Contracts.Resources;
 using MimeduAz.Domain.Entities;
+using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Common.Mappings;
 
@@ -33,7 +34,7 @@ public static class ResourceMappings
             r.Downloads,
             r.IsPaid,
             r.Price,
-            r.Status,
+            PublicStatus(r),
             r.Quiz is not null,
             r.IsLinkBased,
             context.IsPurchased,
@@ -58,7 +59,7 @@ public static class ResourceMappings
             r.Downloads,
             r.IsPaid,
             r.Price,
-            r.Status,
+            PublicStatus(r),
             r.RejectionReason,
             r.Quiz is not null,
             r.Quiz?.Id,
@@ -72,6 +73,13 @@ public static class ResourceMappings
             r.CreatedAt,
             r.ApprovedAt);
     }
+
+    /// <summary>
+    /// Köhnə mobil tətbiq "Removed" dəyərini tanımır. Silinmiş resursu yalnız alanlar görür,
+    /// onlar üçün isə heç nə dəyişmir — ona görə "Approved" göndərilir.
+    /// </summary>
+    private static ResourceStatus PublicStatus(Resource r) =>
+        r.Status == ResourceStatus.Removed ? ResourceStatus.Approved : r.Status;
 
     private static bool CanAccess(Resource r, ResourceViewContext context) =>
         !r.IsPaid || context.HasPaidAccess;

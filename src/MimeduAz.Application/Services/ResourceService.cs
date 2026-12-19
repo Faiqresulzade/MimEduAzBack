@@ -109,7 +109,12 @@ public sealed class ResourceService : IResourceService
             && !_currentUser.IsAdmin
             && resource.AuthorId != _currentUser.UserId)
         {
-            throw NotFoundException.For("Resurs", id);
+            // Silinmiş (Removed) resursu əvvəl almış istifadəçi görməyə davam edir.
+            if (resource.Status != ResourceStatus.Removed
+                || !(await GetPurchasedIdsAsync(new[] { resource.Id }, ct)).Contains(resource.Id))
+            {
+                throw NotFoundException.For("Resurs", id);
+            }
         }
 
         return resource.ToDetailDto(await BuildViewAsync(resource, ct));
@@ -199,6 +204,65 @@ public sealed class ResourceService : IResourceService
         return resource.ToDetailDto(AuthorView);
     }
 
+    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+
+        var resource = await _db.Resources
+            .FirstOrDefaultAsync(r => r.Id == id, ct)
+            ?? throw NotFoundException.For("Resurs", id);
+
+        if (resource.AuthorId != userId && !_currentUser.IsAdmin)
+        {
+            throw new ForbiddenException("Yalnız öz resursunuzu silə bilərsiniz.");
+        }
+
+        if (resource.Status == ResourceStatus.Removed)
+        {
+            throw NotFoundException.For("Resurs", id);
+        }
+
+        // Silinən resurs kiminsə səbətində qalarsa ödəniş mərhələsində xəta verərdi.
+        var staleCartItems = await _db.CartItems
+            .Where(i => i.ItemType == CatalogItemType.Resource && i.ItemId == id)
+            .ToListAsync(ct);
+        _db.CartItems.RemoveRange(staleCartItems);
+
+        // Sifarişi olan resurs alıcıda və qazanc hesabatında qalmalıdır; imtahan nəticəsi olanda isə
+        // kaskad silmə verilmiş sertifikatları da aparardı. Hər iki halda yalnız kataloqdan çıxarılır.
+        var mustKeep =
+            await _db.OrderItems.AnyAsync(oi => oi.ItemType == CatalogItemType.Resource && oi.ItemId == id, ct)
+            || await _db.QuizAttempts.AnyAsync(a => a.Quiz!.ResourceId == id, ct);
+
+        if (mustKeep)
+        {
+            resource.Status = ResourceStatus.Removed;
+        }
+        else
+        {
+            _db.Resources.Remove(resource);
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        if (!mustKeep && !string.IsNullOrWhiteSpace(resource.FilePath))
+        {
+            try
+            {
+                await _files.DeleteAsync(resource.FilePath, ct);
+            }
+            catch (Exception ex)
+            {
+                // Qeyd artıq silinib — qalan fayl istifadəçiyə xəta göstərməyə səbəb deyil.
+                _logger.LogWarning(ex, "Resurs faylı silinmədi: {Path}", resource.FilePath);
+            }
+        }
+
+        _logger.LogInformation(
+            "Resurs silindi. ResourceId: {ResourceId}, Silən: {UserId}, Kataloqdan çıxarılıb: {Kept}",
+            id, userId, mustKeep);
+    }
+
     public async Task<ResourceDownloadDto> DownloadAsync(Guid id, CancellationToken ct)
     {
         var resource = await _db.Resources
@@ -207,7 +271,10 @@ public sealed class ResourceService : IResourceService
 
         var isOwner = _currentUser.UserId is not null && resource.AuthorId == _currentUser.UserId;
 
-        if (resource.Status != ResourceStatus.Approved && !isOwner && !_currentUser.IsAdmin)
+        // Removed: pulsuz resurs heç kimə, ödənişli resurs isə yalnız alana açılır (aşağıdakı satınalma yoxlaması).
+        var removedButSold = resource.Status == ResourceStatus.Removed && resource.IsPaid;
+
+        if (resource.Status != ResourceStatus.Approved && !removedButSold && !isOwner && !_currentUser.IsAdmin)
         {
             throw NotFoundException.For("Resurs", id);
         }
@@ -273,7 +340,7 @@ public sealed class ResourceService : IResourceService
             .AsNoTracking()
             .Include(r => r.Author)
             .Include(r => r.Quiz)
-            .Where(r => r.AuthorId == userId)
+            .Where(r => r.AuthorId == userId && r.Status != ResourceStatus.Removed)
             .OrderByDescending(r => r.CreatedAt)
             .ToListAsync(ct);
 

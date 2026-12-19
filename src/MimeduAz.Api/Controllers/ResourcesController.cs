@@ -113,6 +113,21 @@ public sealed class ResourcesController : ControllerBase
     }
 
     /// <summary>
+    /// Resursu silir. Yalnız müəllifi və ya admin. Satışı və ya imtahan nəticəsi varsa kataloqdan
+    /// çıxarılır, amma alanlarda qalır.
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await _resources.DeleteAsync(id, ct);
+        return NoContent();
+    }
+
+    /// <summary>
     /// Resursu endirir: endirmə sayını artırır və fayl linkini qaytarır.
     /// Link əsaslı resurslarda fayl yerinə xarici ünvan qayıdır (<c>isExternal: true</c>) —
     /// bu halda link endirilməməli, yeni tabda açılmalıdır.

@@ -180,7 +180,7 @@ public sealed class AdminService : IAdminService
 
         var resourceStats = await _db.Resources
             .AsNoTracking()
-            .Where(r => userIds.Contains(r.AuthorId))
+            .Where(r => userIds.Contains(r.AuthorId) && r.Status != ResourceStatus.Removed)
             .GroupBy(r => r.AuthorId)
             .Select(g => new
             {
@@ -310,7 +310,7 @@ public sealed class AdminService : IAdminService
             .GroupBy(_ => 1)
             .Select(g => new
             {
-                Total = g.Count(),
+                Total = g.Count(r => r.Status != ResourceStatus.Removed),
                 Pending = g.Count(r => r.Status == ResourceStatus.Pending),
                 Approved = g.Count(r => r.Status == ResourceStatus.Approved),
                 Rejected = g.Count(r => r.Status == ResourceStatus.Rejected),
@@ -594,6 +594,6 @@ public sealed class AdminService : IAdminService
         await _db.Resources
             .Include(r => r.Author)
             .Include(r => r.Quiz)
-            .FirstOrDefaultAsync(r => r.Id == resourceId, ct)
+            .FirstOrDefaultAsync(r => r.Id == resourceId && r.Status != ResourceStatus.Removed, ct)
         ?? throw NotFoundException.For("Resurs", resourceId);
 }
