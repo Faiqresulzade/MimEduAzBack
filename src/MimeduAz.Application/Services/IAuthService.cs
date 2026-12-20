@@ -19,6 +19,9 @@ public interface IAuthService
     Task LogoutAsync(LogoutRequest request, CancellationToken ct);
     Task<UserDto> GetCurrentUserAsync(CancellationToken ct);
 
+    /// <summary>Əlaqə nömrəsini yoxlayıb vahid formatda saxlayır.</summary>
+    Task<UserDto> UpdatePhoneAsync(UpdatePhoneRequest request, CancellationToken ct);
+
     /// <summary>
     /// Şagird hesabını müəllif (Teacher) hesabına yüksəldir ki, Resurs Bankına
     /// material yükləyə bilsin. Artıq müəllifdirsə heç nə dəyişmir (idempotent).

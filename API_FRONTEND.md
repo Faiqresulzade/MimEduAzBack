@@ -1036,3 +1036,8 @@ Yeni sahələr: resurslarda `authorVerified`, müəllif profilində `isVerified`
 
 `kind`: `approved`, `rejected`, `removed`, `verification`, `verification-request`, `payout`, `message`, `admin`.
 Təsdiqsiz müəllimin ödənişli resursu/sınağı üçün `approve` `409` qaytarır. `ExamDetailDto.authorVerified` əlavə olundu.
+
+## Əlaqə nömrəsi (20.12.2026)
+
+- `PUT /auth/me/phone` `{ phone }` → `UserDto`; `+994XXXXXXXXX` formatına salınır, səhvdirsə `400`. `UserDto.phoneNumber` əlavə olundu (null ola bilər).
+- `GET /trainings/{id}/enrollments` cavabında `phone`; `GET /trainings/{id}/cart-interest` (Admin) → `[{ userId, fullName, email, phone, addedAt }]`.

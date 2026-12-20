@@ -345,9 +345,24 @@ public sealed class TrainingService : ITrainingService
                 e.User != null ? e.User.Email : null,
                 e.EnrolledAt,
                 e.ProgressPercent,
-                e.Status == EnrollmentStatus.Completed))
+                e.Status == EnrollmentStatus.Completed,
+                e.User != null ? e.User.PhoneNumber : null))
             .ToListAsync(ct);
     }
+
+    public async Task<IReadOnlyList<TrainingCartInterestDto>> GetCartInterestAsync(Guid id, CancellationToken ct) =>
+        await _db.CartItems
+            .AsNoTracking()
+            .Where(i => i.ItemType == CatalogItemType.Training && i.ItemId == id && i.Cart!.User != null)
+            .Where(i => !_db.Enrollments.Any(e => e.TrainingId == id && e.UserId == i.Cart!.UserId))
+            .OrderByDescending(i => i.AddedAt)
+            .Select(i => new TrainingCartInterestDto(
+                i.Cart!.User!.Id,
+                i.Cart.User.FullName,
+                i.Cart.User.Email,
+                i.Cart.User.PhoneNumber,
+                i.AddedAt))
+            .ToListAsync(ct);
 
     public async Task RemoveEnrollmentAsync(Guid id, Guid enrollmentId, CancellationToken ct)
     {

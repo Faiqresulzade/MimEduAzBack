@@ -172,4 +172,13 @@ public sealed record TrainingEnrollmentDto(
     string? Email,
     DateTime EnrolledAt,
     int ProgressPercent,
-    bool Completed);
+    bool Completed,
+    string? Phone);
+
+/// <summary>Təlimi səbətinə atıb, hələ ödəniş etməyən istifadəçi (Admin üçün).</summary>
+public sealed record TrainingCartInterestDto(
+    Guid UserId,
+    string FullName,
+    string? Email,
+    string? Phone,
+    DateTime AddedAt);

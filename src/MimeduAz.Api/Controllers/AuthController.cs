@@ -79,6 +79,14 @@ public sealed class AuthController : ControllerBase
     public async Task<ActionResult<UserDto>> Me(CancellationToken ct) =>
         Ok(await _auth.GetCurrentUserAsync(ct));
 
+    /// <summary>Əlaqə nömrəsini saxlayır (təlimə yazılanda istənilir).</summary>
+    [HttpPut("me/phone")]
+    [Authorize]
+    [ProducesResponseType(typeof(UserDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<UserDto>> UpdatePhone(UpdatePhoneRequest request, CancellationToken ct) =>
+        Ok(await _auth.UpdatePhoneAsync(request, ct));
+
     /// <summary>
     /// Şagird hesabını müəllif hesabına yüksəldir — bundan sonra Resurs Bankına
     /// material yükləyib sata bilər. Artıq müəllifdirsə heç nə dəyişmir.

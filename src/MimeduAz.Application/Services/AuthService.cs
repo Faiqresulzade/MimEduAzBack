@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Options;
+using MimeduAz.Application.Common.Utilities;
 using MimeduAz.Contracts.Auth;
 using MimeduAz.Domain.Constants;
 using MimeduAz.Domain.Entities;
@@ -272,6 +273,22 @@ public sealed class AuthService : IAuthService
         return ToDto(user, roles);
     }
 
+    public async Task<UserDto> UpdatePhoneAsync(UpdatePhoneRequest request, CancellationToken ct)
+    {
+        var phone = PhoneNumbers.Normalize(request.Phone)
+            ?? throw new ValidationFailedException("phone", "Nömrə düzgün deyil. Məsələn: 050 123 45 67.");
+
+        var userId = _currentUser.RequireUserId();
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
+                   ?? throw new NotFoundException("İstifadəçi tapılmadı.");
+
+        user.PhoneNumber = phone;
+        user.PhoneNumberConfirmed = false;
+        await _db.SaveChangesAsync(ct);
+
+        return ToDto(user, await _userManager.GetRolesAsync(user));
+    }
+
     public async Task DeleteCurrentAccountAsync(CancellationToken ct)
     {
         var userId = _currentUser.RequireUserId();
@@ -382,7 +399,8 @@ public sealed class AuthService : IAuthService
         user.Subject,
         roles.ToList(),
         roles.Any(r => r is AppRoles.Teacher or AppRoles.Admin),
-        user.CreatedAt);
+        user.CreatedAt,
+        user.PhoneNumber);
 
     private static Dictionary<string, string[]> ToErrorDictionary(IdentityResult result) =>
         result.Errors

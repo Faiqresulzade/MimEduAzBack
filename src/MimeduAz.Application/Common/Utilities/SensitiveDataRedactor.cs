@@ -35,6 +35,7 @@ public static class SensitiveDataRedactor
         "authorization",
         "apikey",
         "cardnumber",
+        "phone",
         "cardholder",
         "cvc",
         "cvv"

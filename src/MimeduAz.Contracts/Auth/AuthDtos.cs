@@ -39,7 +39,14 @@ public sealed record UserDto(
     IReadOnlyList<string> Roles,
     /// <summary>Resurs yükləyib sata bilirmi (Teacher və ya Admin).</summary>
     bool CanPublishResources,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    /// <summary>Əlaqə nömrəsi (+994...). Təlimə yazılanda istənilir; null — verilməyib.</summary>
+    string? PhoneNumber);
+
+public sealed class UpdatePhoneRequest
+{
+    public string Phone { get; set; } = string.Empty;
+}
 
 /// <summary>
 /// Google ilə giriş. <paramref name="IdToken"/> — Google Identity Services-in verdiyi "credential".

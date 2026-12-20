@@ -132,6 +132,13 @@ public sealed class TrainingsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<TrainingEnrollmentDto>>> GetEnrollments(Guid id, CancellationToken ct)
         => Ok(await _trainings.GetEnrollmentsAsync(id, ct));
 
+    /// <summary>Təlimi səbətə atıb hələ ödəniş etməyənlər. Yalnız Admin.</summary>
+    [HttpGet("{id:guid}/cart-interest")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(typeof(IReadOnlyList<TrainingCartInterestDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TrainingCartInterestDto>>> GetCartInterest(Guid id, CancellationToken ct)
+        => Ok(await _trainings.GetCartInterestAsync(id, ct));
+
     /// <summary>Bir qeydiyyatı silir (məs. sınaq qeydiyyatı). Yalnız Admin.</summary>
     [HttpDelete("{id:guid}/enrollments/{enrollmentId:guid}")]
     [Authorize(Roles = AppRoles.Admin)]
