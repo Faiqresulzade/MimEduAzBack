@@ -1042,6 +1042,8 @@ Təsdiqsiz müəllimin ödənişli resursu/sınağı üçün `approve` `409` qay
 - `PUT /auth/me/phone` `{ phone }` → `UserDto`; `+994XXXXXXXXX` formatına salınır, səhvdirsə `400`. `UserDto.phoneNumber` əlavə olundu (null ola bilər).
 - `GET /trainings/{id}/enrollments` cavabında `phone`; `GET /trainings/{id}/cart-interest` (Admin) → `[{ userId, fullName, email, phone, addedAt }]`.
 
+`GET /stats` cavabına `certificateCount` və `folderCount` əlavə olunub (21.12.2026).
+
 ## Müəllim qovluqları (20.12.2026)
 
 Alış ümumi axınla: `POST /cart/items` `{ "itemType": "Folder", "itemId": "…" }` → `POST /orders/checkout`. Profildə nömrə yoxdursa səbətə əlavə 400 qaytarır. Girişi aktiv olan da ala bilər (müddət uzanır).

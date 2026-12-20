@@ -8,7 +8,8 @@ using MimeduAz.Domain.Enums;
 namespace MimeduAz.Api.Controllers;
 
 /// <summary>Ana səhifədəki göstəricilər.</summary>
-public sealed record PlatformStatsDto(int ResourceCount, int TeacherCount, int TrainingCount, int TotalDownloads);
+public sealed record PlatformStatsDto(
+    int ResourceCount, int TeacherCount, int TrainingCount, int TotalDownloads, int CertificateCount, int FolderCount);
 
 /// <summary>
 /// Ana səhifənin ictimai statistikası. Rəqəmlər birbaşa bazadan sayılır —
@@ -39,6 +40,8 @@ public sealed class StatsController : ControllerBase
             await approved.CountAsync(ct),
             await _db.UserRoles.CountAsync(ur => ur.RoleId == teacherRoleId, ct),
             await _db.Trainings.CountAsync(t => !t.IsArchived, ct),
-            await approved.SumAsync(r => r.Downloads, ct)));
+            await approved.SumAsync(r => r.Downloads, ct),
+            await _db.Certificates.CountAsync(ct),
+            await _db.TeacherFolders.CountAsync(f => f.IsPublished, ct)));
     }
 }
