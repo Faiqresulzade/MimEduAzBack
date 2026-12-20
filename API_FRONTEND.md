@@ -601,6 +601,7 @@ Bütün endpoint-lər 🔒 yalnız Admin rolu.
 |---|---|
 | `GET /admin/dashboard` | `AdminDashboardDto` — panelin baş səhifəsi (aşağıda) |
 | `GET /admin/resources/pending` | `ResourceDetailDto[]` — moderasiya növbəsi (link/fayl adı daxil) |
+| `GET /admin/resources/{id}/file-info` | `{ exists, url, fileName }` — fayl serverdə varmı, birbaşa ünvanı |
 | `POST /admin/resources/{id}/approve` | `ResourceDetailDto` |
 | `POST /admin/resources/{id}/reject` `{ reason?: string }` | `ResourceDetailDto` (`rejectionReason` dolu) |
 | `GET /admin/exams/pending` | `ExamDetailDto[]` — sınaq moderasiya növbəsi |

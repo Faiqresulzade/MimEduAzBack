@@ -1,5 +1,8 @@
 namespace MimeduAz.Contracts.Admin;
 
+/// <summary>Moderasiyadakı materialın faylı. Exists=false — fayl serverdə yoxdur (itib).</summary>
+public sealed record ResourceFileInfoDto(bool Exists, string? Url, string? FileName);
+
 public sealed class RejectResourceRequest
 {
     public string? Reason { get; set; }

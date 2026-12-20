@@ -56,6 +56,20 @@ public sealed class AdminService : IAdminService
         }
     }
 
+    public async Task<ResourceFileInfoDto> GetResourceFileInfoAsync(Guid resourceId, CancellationToken ct)
+    {
+        var resource = await _db.Resources
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == resourceId, ct)
+            ?? throw NotFoundException.For("Resurs", resourceId);
+
+        var exists = await _files.ExistsAsync(resource.FilePath, ct);
+        return new ResourceFileInfoDto(
+            exists,
+            exists ? _files.GetPublicUrl(resource.FilePath!) : null,
+            resource.OriginalFileName);
+    }
+
     /// <summary>
     /// Moderator resursu təsdiqləməzdən əvvəl onun məzmununu görməlidir,
     /// ona görə admin cavablarında ödənişli link də açıq gedir.

@@ -23,3 +23,28 @@ public interface IFileStorageService
     /// <summary>Faylın publik olaraq əlçatan URL-i (local rejimdə statik fayl yolu).</summary>
     string GetPublicUrl(string filePath);
 }
+
+public static class FileStorageExtensions
+{
+    /// <summary>
+    /// Fayl saxlamada həqiqətən varmı. 2026-cı ilin noyabrına qədər yüklənən fayllar serverin
+    /// müvəqqəti diskində itib — bazada qeyd var, fayl yoxdur. Məzmun oxunmur, yalnız açılıb bağlanır.
+    /// </summary>
+    public static async Task<bool> ExistsAsync(this IFileStorageService files, string? path, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            await using var stream = await files.GetAsync(path, ct);
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+    }
+}

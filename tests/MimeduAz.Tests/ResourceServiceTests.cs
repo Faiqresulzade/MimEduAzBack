@@ -172,7 +172,7 @@ public sealed class ResourceServiceTests
 
     private static ResourceService CreateSut(ApplicationDbContext db, Guid? userId, bool isAdmin = false) => new(
         db,
-        new FakeFileStorageService(),
+        new FakeFileStorageService().With("uploads/resources/x.pdf"),
         new FakeCurrentUserService(userId, isAdmin),
         TestHarness.FileStorage(),
         new FakeNotificationService(),

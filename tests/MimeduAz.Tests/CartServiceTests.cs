@@ -66,7 +66,7 @@ public sealed class CartServiceTests
         await using var db = TestHarness.CreateDb();
         var resource = await SeedPaidResourceAsync(db, price: 5m);
 
-        var authorCart = new CartService(db, new FakeCurrentUserService(AuthorId));
+        var authorCart = new CartService(db, new FakeCurrentUserService(AuthorId), new FakeFileStorageService());
 
         var act = () => authorCart.AddItemAsync(
             new AddCartItemRequest(CatalogItemType.Resource, resource.Id), CancellationToken.None);
@@ -132,7 +132,9 @@ public sealed class CartServiceTests
     }
 
     private static CartService CreateSut(ApplicationDbContext db) =>
-        new(db, new FakeCurrentUserService(BuyerId));
+        new(db, new FakeCurrentUserService(BuyerId), new FakeFileStorageService().With(FilePath));
+
+    private const string FilePath = "uploads/resources/mexanika.pdf";
 
     private static async Task<Resource> SeedPaidResourceAsync(
         ApplicationDbContext db,
@@ -156,6 +158,7 @@ public sealed class CartServiceTests
             AuthorId = AuthorId,
             IsPaid = isPaid,
             Price = price,
+            FilePath = FilePath,
             Status = status
         };
 

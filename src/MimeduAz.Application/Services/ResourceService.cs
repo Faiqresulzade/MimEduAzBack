@@ -321,6 +321,11 @@ public sealed class ResourceService : IResourceService
             throw new NotFoundException("Bu resursun faylı mövcud deyil.");
         }
 
+        if (!await _files.ExistsAsync(resource.FilePath, ct))
+        {
+            throw new NotFoundException("Bu materialın faylı serverdə tapılmadı. Müəllif yenidən yükləyəndə açılacaq.");
+        }
+
         resource.Downloads += 1;
         await _db.SaveChangesAsync(ct);
 

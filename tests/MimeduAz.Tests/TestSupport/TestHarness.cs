@@ -78,6 +78,13 @@ public sealed class FakeFileStorageService : IFileStorageService
 
     public IReadOnlyDictionary<string, byte[]> Files => _files;
 
+    /// <summary>Verilən yollarda faylı olan storage.</summary>
+    public FakeFileStorageService With(string path)
+    {
+        _files[path] = new byte[] { 1 };
+        return this;
+    }
+
     public async Task<string> SaveAsync(
         Stream fileStream, string fileName, CancellationToken ct, string? folder = null)
     {
@@ -91,7 +98,9 @@ public sealed class FakeFileStorageService : IFileStorageService
     }
 
     public Task<Stream> GetAsync(string filePath, CancellationToken ct) =>
-        Task.FromResult<Stream>(new MemoryStream(_files[filePath]));
+        _files.TryGetValue(filePath, out var bytes)
+            ? Task.FromResult<Stream>(new MemoryStream(bytes))
+            : throw new FileNotFoundException("Fayl tapılmadı.", filePath);
 
     public Task DeleteAsync(string filePath, CancellationToken ct)
     {

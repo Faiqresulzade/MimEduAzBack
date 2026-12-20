@@ -9,7 +9,12 @@ variantlarla (AskUserQuestion) verilməlidir — istifadəçi bunu açıq istəy
 
 ## 0. İlk növbədə oxu — açıq qərar və təcili problemlər
 
-### 0.1 Yüklənmiş fayllar itir (ən vacib, hələ həll olunmayıb)
+### 0.1 Yüklənmiş fayllar itir (yeni fayllar üçün həll olunub)
+
+> **20.12.2026:** yeni yüklənən fayllar deploy və restartdan sonra qalır (canlıda yoxlanılıb). Noyabra qədərki
+> fayllar isə itib. Moderasiyada belə material "faylı serverdə yoxdur" kimi göstərilir və təsdiqlənmir
+> (`GET /admin/resources/{id}/file-info`); faylı olmayan ödənişli material səbətə əlavə olunmur, endirmə 404 qaytarır.
+> Aşağıdakı mətn tarixçə üçün saxlanılır.
 
 - **Səbəb:** backend Render-dədir (Docker, pulsuz plan). Konteynerin diski hər deploy/restart-da
   silinir; pulsuz plan 15 dəq. boş qalanda yatır və yenidən başlayır. Fayllar əvvəllər
@@ -311,4 +316,5 @@ Backend:
 Sayt:
 - Əsas rəng posterdəki və loqodakı göydür: `#014572` (`tailwind.config.js`). Ad "mimedu.az"; hüquqi səhifələrdə və ödənişdə `MERCHANT_NAME` = "MIMEDU.AZ" qalır (bank sənədləri).
 - Ana səhifə: `PosterCarousel` (aktiv, bitməmiş, posteri olan ən yeni 5 təlim; 4 saniyə), `Testimonials` (`src/data/testimonials.ts`), `InstagramBand`; `WhatsAppButton` yalnız açıq səhifələrdə. Keçidlər: `src/data/social.ts`.
+- Yükləmə: 22 məktəb fənni + "Digər" (`SUBJECTS`, `SubjectSelect`); fənn və sinif əvvəlcədən seçilmir. Kataloq filtrində yalnız materialı olan fənlər çıxır. Mobil tətbiqdə siyahı hələ köhnədir.
 - Poster yüklənəndə brauzerdə kiçildilir (`src/lib/posterImage.ts`, maks. 1500 px, WEBP/JPEG).

@@ -59,6 +59,12 @@ public sealed class AdminController : ControllerBase
         return File(file.Content, contentType);
     }
 
+    /// <summary>Faylın serverdə olub-olmadığı və birbaşa ünvanı.</summary>
+    [HttpGet("resources/{id:guid}/file-info")]
+    [ProducesResponseType(typeof(ResourceFileInfoDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ResourceFileInfoDto>> ResourceFileInfo(Guid id, CancellationToken ct) =>
+        Ok(await _admin.GetResourceFileInfoAsync(id, ct));
+
     /// <summary>Resursu təsdiqləyir — Resurs Bankında ictimai görünür.</summary>
     [HttpPost("resources/{id:guid}/approve")]
     [ProducesResponseType(typeof(ResourceDetailDto), StatusCodes.Status200OK)]

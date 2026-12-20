@@ -11,11 +11,13 @@ public sealed class CartService : ICartService
 {
     private readonly IApplicationDbContext _db;
     private readonly ICurrentUserService _currentUser;
+    private readonly IFileStorageService _files;
 
-    public CartService(IApplicationDbContext db, ICurrentUserService currentUser)
+    public CartService(IApplicationDbContext db, ICurrentUserService currentUser, IFileStorageService files)
     {
         _db = db;
         _currentUser = currentUser;
+        _files = files;
     }
 
     public async Task<CartDto> GetAsync(CancellationToken ct)
@@ -123,6 +125,12 @@ public sealed class CartService : ICartService
         if (alreadyBought)
         {
             throw new ConflictException("Bu resursu artıq almısınız.");
+        }
+
+        // Faylı itmiş material satılmamalıdır — alıcı ödəyib heç nə açmazdı.
+        if (!resource.IsLinkBased && !await _files.ExistsAsync(resource.FilePath, ct))
+        {
+            throw new BadRequestException("Bu materialın faylı hazırda əlçatan deyil, ona görə satışda deyil.");
         }
 
         return resource.Price;

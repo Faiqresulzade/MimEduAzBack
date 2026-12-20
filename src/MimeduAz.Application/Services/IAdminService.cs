@@ -31,6 +31,9 @@ public interface IAdminService
 
     /// <summary>Resursun faylı — moderator istənilən statusda (gözləyən də) faylı aça bilsin.</summary>
     Task<StoredFile> GetResourceFileAsync(Guid resourceId, CancellationToken ct);
+
+    /// <summary>Faylın serverdə olub-olmadığı və birbaşa ünvanı (telefonda blob açılmır).</summary>
+    Task<ResourceFileInfoDto> GetResourceFileInfoAsync(Guid resourceId, CancellationToken ct);
     /// <summary>
     /// Moderasiya növbəsi. Detal DTO qaytarılır ki, moderator təsdiqdən əvvəl
     /// video/xarici linki və fayl adını görə bilsin.
