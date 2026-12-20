@@ -448,8 +448,8 @@ public sealed class FolderService : IFolderService
             return new FolderDto(
                 f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays,
                 membership?.ExpiresAt, hasAccess, PosterUrl(f),
-                // Qoşulma videosu yalnız daxil olmuş istifadəçiyə.
-                _currentUser.UserId is null ? null : f.GuideVideoUrl,
+                // Qoşulma videosu yalnız yoxlamadan keçmiş müəllimə.
+                eligibility == FolderEligibility.Ok ? f.GuideVideoUrl : null,
                 hasAccess ? f.DriveUrl : null,
                 hasAccess ? f.ContactPhone : null,
                 hasAccess ? membership!.DriveEmail : null,
