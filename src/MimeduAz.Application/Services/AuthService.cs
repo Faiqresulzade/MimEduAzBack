@@ -324,6 +324,8 @@ public sealed class AuthService : IAuthService
         _db.Carts.RemoveRange(carts);
         _db.UserNotifications.RemoveRange(await _db.UserNotifications.Where(n => n.UserId == userId).ToListAsync(ct));
 
+        _db.FolderMemberships.RemoveRange(await _db.FolderMemberships.Where(m => m.UserId == userId).ToListAsync(ct));
+
         // Şəxsi məlumatlar silinir; Id qalır ki, sifariş, sertifikat və müəllif resursları
         // (onları almış istifadəçilər üçün) pozulmasın.
         var anonymous = $"deleted-{user.Id:N}@deleted.mimedu.az";

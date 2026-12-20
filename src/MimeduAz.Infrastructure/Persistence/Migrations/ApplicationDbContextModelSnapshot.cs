@@ -703,6 +703,46 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.ToTable("exam_sections", (string)null);
                 });
 
+            modelBuilder.Entity("MimeduAz.Domain.Entities.FolderMembership", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DriveEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("ExpiryHandled")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("FolderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("ReminderSent")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("FolderId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("folder_memberships", (string)null);
+                });
+
             modelBuilder.Entity("MimeduAz.Domain.Entities.KsqProfile", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -1392,6 +1432,58 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.ToTable("resources", (string)null);
                 });
 
+            modelBuilder.Entity("MimeduAz.Domain.Entities.TeacherFolder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Contents")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(3000)
+                        .HasColumnType("character varying(3000)");
+
+                    b.Property<string>("DriveUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("DurationDays")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("GroupUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("teacher_folders", (string)null);
+                });
+
             modelBuilder.Entity("MimeduAz.Domain.Entities.TeacherVerification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1829,6 +1921,25 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Navigation("Exam");
                 });
 
+            modelBuilder.Entity("MimeduAz.Domain.Entities.FolderMembership", b =>
+                {
+                    b.HasOne("MimeduAz.Domain.Entities.TeacherFolder", "Folder")
+                        .WithMany("Memberships")
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MimeduAz.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Folder");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("MimeduAz.Domain.Entities.KsqProfile", b =>
                 {
                     b.HasOne("MimeduAz.Domain.Entities.ApplicationUser", "User")
@@ -2098,6 +2209,11 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MimeduAz.Domain.Entities.Resource", b =>
                 {
                     b.Navigation("Quiz");
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.TeacherFolder", b =>
+                {
+                    b.Navigation("Memberships");
                 });
 
             modelBuilder.Entity("MimeduAz.Domain.Entities.Training", b =>

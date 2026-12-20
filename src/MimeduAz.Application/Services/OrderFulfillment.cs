@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Options;
+using MimeduAz.Domain.Constants;
 using MimeduAz.Domain.Entities;
 using MimeduAz.Domain.Enums;
 
@@ -77,6 +78,8 @@ public sealed class OrderFulfillment
                 });
             }
 
+            await GrantFoldersAsync(order, userId.Value, ct);
+
             // Yalnız bu sifarişdə alınan məhsullar səbətdən çıxır - sonradan əlavə edilənlər qalır.
             var boughtKeys = order.Items.Select(i => new { i.ItemType, i.ItemId }).ToList();
             var cartItems = await _db.CartItems
@@ -98,12 +101,54 @@ public sealed class OrderFulfillment
         return true;
     }
 
+    private async Task GrantFoldersAsync(Order order, Guid userId, CancellationToken ct)
+    {
+        foreach (var item in order.Items.Where(i => i.ItemType == CatalogItemType.Folder))
+        {
+            var folder = await _db.TeacherFolders.FirstOrDefaultAsync(f => f.Id == item.ItemId, ct);
+            if (folder is null)
+            {
+                _logger.LogError("Ödənilmiş qovluq tapılmadı. Sifariş: {Code}, Qovluq: {FolderId}", order.Code, item.ItemId);
+                continue;
+            }
+
+            await _db.ExtendFolderAsync(folder.Id, userId, folder.DurationDays, ct);
+            _db.AddNotification(
+                userId, NotificationKinds.Folder, $"«{folder.Name}» açıldı",
+                "Drive və qrup linkləri qovluğun səhifəsindədir.", $"/qovluqlar/{folder.Id}");
+
+            var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.FullName).FirstOrDefaultAsync(ct);
+            var adminIds = await _db.UserRoles
+                .Where(ur => _db.Roles.Any(r => r.Id == ur.RoleId && r.Name == AppRoles.Admin))
+                .Select(ur => ur.UserId)
+                .ToListAsync(ct);
+            foreach (var adminId in adminIds)
+            {
+                _db.AddNotification(
+                    adminId, NotificationKinds.Admin, "Qovluğa yeni ödəniş — Drive girişi verin",
+                    $"{name} — «{folder.Name}», {folder.DurationDays} gün.", "/admin/qovluqlar");
+            }
+        }
+    }
+
     /// <summary>Qaytarılan sifarişdə təlim qeydiyyatı bağlanır; resurs/sınaq girişi Paid-dən asılı olduğu üçün özü bağlanır.</summary>
     public async Task RevokeAsync(Order order, CancellationToken ct)
     {
         if (order.UserId is null)
         {
             return;
+        }
+
+        // Qovluqda yalnız bu ödənişin verdiyi günlər geri alınır.
+        foreach (var item in order.Items.Where(i => i.ItemType == CatalogItemType.Folder))
+        {
+            var membership = await _db.FolderMemberships
+                .Include(m => m.Folder)
+                .FirstOrDefaultAsync(m => m.FolderId == item.ItemId && m.UserId == order.UserId, ct);
+            if (membership is not null)
+            {
+                membership.ExpiresAt = membership.ExpiresAt.AddDays(-membership.Folder!.DurationDays);
+            }
         }
 
         var trainingIds = order.Items

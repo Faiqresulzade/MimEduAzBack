@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<OrderFulfillment>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IPayoutService, PayoutService>();
+        services.AddScoped<IFolderService, FolderService>();
         services.AddScoped<IUserNotificationService, UserNotificationService>();
         services.AddScoped<ITeacherVerificationService, TeacherVerificationService>();
 

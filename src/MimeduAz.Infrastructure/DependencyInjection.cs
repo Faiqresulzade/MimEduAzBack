@@ -109,6 +109,7 @@ public static class DependencyInjection
 
         // Pending sifarişlərin bankdan statusunu yoxlayan fon işi.
         services.AddHostedService<PaymentStatusWorker>();
+        services.AddHostedService<Folders.FolderExpiryWorker>();
 
         services.AddScoped<DataSeeder>();
 

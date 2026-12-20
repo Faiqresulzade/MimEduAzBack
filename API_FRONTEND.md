@@ -468,7 +468,7 @@ Bütün endpoint-lər 🔒 (Authorize).
 // CartDto
 {
   id,
-  items: [{ id, itemType: "Resource"|"Training"|"Exam", itemId, name, price, addedAt }],
+  items: [{ id, itemType: "Resource"|"Training"|"Exam"|"Folder", itemId, name, price, addedAt }],
   total: number
 }
 ```
@@ -476,7 +476,7 @@ Bütün endpoint-lər 🔒 (Authorize).
 ### `POST /cart/items`
 ```ts
 // Request
-{ itemType: "Resource" | "Training" | "Exam", itemId: string }
+{ itemType: "Resource" | "Training" | "Exam" | "Folder", itemId: string }
 // 200 OK — CartDto (yenilənmiş)
 ```
 Qaydalar (xəta halları):
@@ -992,7 +992,7 @@ async function apiFetch(path: string, options: RequestInit = {}) {
 | `EnrollmentStatus` | `InProgress`, `Completed` |
 | `ExamStatus` | `Pending`, `Approved`, `Rejected` |
 | `ExamAttemptStatus` | `InProgress`, `Submitted`, `Expired` |
-| `CatalogItemType` | `Resource`, `Training`, `Exam` |
+| `CatalogItemType` | `Resource`, `Training`, `Exam`, `Folder` |
 | `OrderStatus` | `Paid` (demo rejimdə yeganə istifadə olunan) |
 
 ---
@@ -1041,3 +1041,13 @@ Təsdiqsiz müəllimin ödənişli resursu/sınağı üçün `approve` `409` qay
 
 - `PUT /auth/me/phone` `{ phone }` → `UserDto`; `+994XXXXXXXXX` formatına salınır, səhvdirsə `400`. `UserDto.phoneNumber` əlavə olundu (null ola bilər).
 - `GET /trainings/{id}/enrollments` cavabında `phone`; `GET /trainings/{id}/cart-interest` (Admin) → `[{ userId, fullName, email, phone, addedAt }]`.
+
+## Müəllim qovluqları (20.12.2026)
+
+Alış ümumi axınla: `POST /cart/items` `{ "itemType": "Folder", "itemId": "…" }` → `POST /orders/checkout`. Profildə nömrə yoxdursa səbətə əlavə 400 qaytarır. Girişi aktiv olan da ala bilər (müddət uzanır).
+
+- `GET /folders`, `GET /folders/{id}` — publik. `FolderDto`: `id, name, subject, description, contents[], price, durationDays, myAccessUntil, hasAccess, driveUrl, groupUrl, driveEmail`. Son üç sahə yalnız `hasAccess: true` olanda dolur.
+- `GET /folders/mine` 🔒 — aldıqlarım (bitmişlər də).
+- `PUT /folders/{id}/drive-email` 🔒 `{ "email" }` — Drive girişi veriləcək Google hesabı.
+- `GET|POST /admin/folders`, `PUT|DELETE /admin/folders/{id}` 🔒 Admin — üzvü/satışı olan silinmir (409).
+- `GET|POST /admin/folders/{id}/members`, `DELETE /admin/folders/{id}/members/{membershipId}` 🔒 Admin — `{ members[], inCarts[] }`; POST `{ "email", "days" }` əl ilə giriş verir və ya uzadır.

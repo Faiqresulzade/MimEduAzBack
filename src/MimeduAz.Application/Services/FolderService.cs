@@ -1,0 +1,349 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using MimeduAz.Application.Common.Exceptions;
+using MimeduAz.Application.Common.Interfaces;
+using MimeduAz.Contracts.Folders;
+using MimeduAz.Domain.Constants;
+using MimeduAz.Domain.Entities;
+using MimeduAz.Domain.Enums;
+
+namespace MimeduAz.Application.Services;
+
+public interface IFolderService
+{
+    Task<IReadOnlyList<FolderDto>> GetPublishedAsync(CancellationToken ct);
+    Task<FolderDto> GetByIdAsync(Guid id, CancellationToken ct);
+
+    /// <summary>Cari istifadəçinin nə vaxtsa aldığı qovluqlar (bitmişlər də).</summary>
+    Task<IReadOnlyList<FolderDto>> GetMineAsync(CancellationToken ct);
+    Task<FolderDto> UpdateDriveEmailAsync(Guid id, UpdateDriveEmailRequest request, CancellationToken ct);
+
+    Task<IReadOnlyList<AdminFolderDto>> GetAllAsync(CancellationToken ct);
+    Task<AdminFolderDto> CreateAsync(SaveFolderRequest request, CancellationToken ct);
+    Task<AdminFolderDto> UpdateAsync(Guid id, SaveFolderRequest request, CancellationToken ct);
+    Task DeleteAsync(Guid id, CancellationToken ct);
+    Task<FolderMembersDto> GetMembersAsync(Guid id, CancellationToken ct);
+    Task GrantAsync(Guid id, GrantFolderRequest request, CancellationToken ct);
+    Task RemoveMemberAsync(Guid id, Guid membershipId, CancellationToken ct);
+
+    /// <summary>Fon işi: bitməyə 3 gün qalanlara xatırlatma, bitənlərdə müəllimə və adminə bildiriş.</summary>
+    Task ProcessExpirationsAsync(CancellationToken ct);
+}
+
+public static class FolderAccess
+{
+    /// <summary>
+    /// Girişi açır və ya uzadır. Aktiv girişdə günlər qalan müddətin üstünə gəlir.
+    /// Yadda saxlamaq çağıranın SaveChanges-indədir.
+    /// </summary>
+    public static async Task ExtendFolderAsync(
+        this IApplicationDbContext db, Guid folderId, Guid userId, int days, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var membership = await db.FolderMemberships
+            .FirstOrDefaultAsync(m => m.FolderId == folderId && m.UserId == userId, ct);
+
+        if (membership is null)
+        {
+            membership = new FolderMembership { FolderId = folderId, UserId = userId, ExpiresAt = now };
+            db.FolderMemberships.Add(membership);
+        }
+
+        membership.ExpiresAt = (membership.ExpiresAt > now ? membership.ExpiresAt : now).AddDays(days);
+        membership.ReminderSent = false;
+        membership.ExpiryHandled = false;
+    }
+}
+
+public sealed class FolderService : IFolderService
+{
+    private const int ReminderDays = 3;
+
+    private readonly IApplicationDbContext _db;
+    private readonly ICurrentUserService _currentUser;
+    private readonly INotificationService _emails;
+    private readonly ILogger<FolderService> _logger;
+
+    public FolderService(
+        IApplicationDbContext db,
+        ICurrentUserService currentUser,
+        INotificationService emails,
+        ILogger<FolderService> logger)
+    {
+        _db = db;
+        _currentUser = currentUser;
+        _emails = emails;
+        _logger = logger;
+    }
+
+    public async Task<IReadOnlyList<FolderDto>> GetPublishedAsync(CancellationToken ct)
+    {
+        var folders = await _db.TeacherFolders
+            .AsNoTracking()
+            .Where(f => f.IsPublished)
+            .OrderBy(f => f.CreatedAt)
+            .ToListAsync(ct);
+        return await ToDtosAsync(folders, ct);
+    }
+
+    public async Task<FolderDto> GetByIdAsync(Guid id, CancellationToken ct)
+    {
+        var folder = await _db.TeacherFolders.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id, ct)
+                     ?? throw NotFoundException.For("Qovluq", id);
+        var dto = (await ToDtosAsync(new[] { folder }, ct))[0];
+
+        // Satışdan çıxarılsa da, müddəti bitməmiş üzv istifadə etməyə davam edir.
+        if (!folder.IsPublished && !dto.HasAccess && !_currentUser.IsAdmin)
+        {
+            throw NotFoundException.For("Qovluq", id);
+        }
+
+        return dto;
+    }
+
+    public async Task<IReadOnlyList<FolderDto>> GetMineAsync(CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+        var folders = await _db.TeacherFolders
+            .AsNoTracking()
+            .Where(f => f.Memberships.Any(m => m.UserId == userId))
+            .OrderBy(f => f.CreatedAt)
+            .ToListAsync(ct);
+        return await ToDtosAsync(folders, ct);
+    }
+
+    public async Task<FolderDto> UpdateDriveEmailAsync(Guid id, UpdateDriveEmailRequest request, CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+        var membership = await _db.FolderMemberships
+            .Include(m => m.User)
+            .Include(m => m.Folder)
+            .FirstOrDefaultAsync(m => m.FolderId == id && m.UserId == userId && m.ExpiresAt > DateTime.UtcNow, ct)
+            ?? throw NotFoundException.For("Giriş", id);
+
+        var email = request.Email.Trim().ToLowerInvariant();
+        if (!string.Equals(DriveEmailOf(membership), email, StringComparison.OrdinalIgnoreCase))
+        {
+            membership.DriveEmail = email;
+            await _db.SaveChangesAsync(ct);
+            await _emails.NotifyAdminsAsync(
+                "Qovluq üçün Google hesabı dəyişdi",
+                $"{membership.User!.FullName} — «{membership.Folder!.Name}»: {email}",
+                "/admin/qovluqlar", ct);
+        }
+
+        return await GetByIdAsync(id, ct);
+    }
+
+    public async Task<IReadOnlyList<AdminFolderDto>> GetAllAsync(CancellationToken ct)
+    {
+        var folders = await _db.TeacherFolders.AsNoTracking().OrderBy(f => f.CreatedAt).ToListAsync(ct);
+        var result = new List<AdminFolderDto>(folders.Count);
+        foreach (var folder in folders)
+        {
+            result.Add(await ToAdminDtoAsync(folder, ct));
+        }
+
+        return result;
+    }
+
+    public async Task<AdminFolderDto> CreateAsync(SaveFolderRequest request, CancellationToken ct)
+    {
+        var folder = new TeacherFolder();
+        Apply(folder, request);
+        _db.TeacherFolders.Add(folder);
+        await _db.SaveChangesAsync(ct);
+        return await ToAdminDtoAsync(folder, ct);
+    }
+
+    public async Task<AdminFolderDto> UpdateAsync(Guid id, SaveFolderRequest request, CancellationToken ct)
+    {
+        var folder = await LoadAsync(id, ct);
+        var priceChanged = folder.Price != request.Price;
+        Apply(folder, request);
+
+        if (priceChanged)
+        {
+            // Səbətdə gözləyənlər köhnə qiymətlə ödəməsin.
+            var waiting = await _db.CartItems
+                .Where(i => i.ItemType == CatalogItemType.Folder && i.ItemId == id)
+                .ToListAsync(ct);
+            foreach (var item in waiting)
+            {
+                item.Price = folder.Price;
+            }
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return await ToAdminDtoAsync(folder, ct);
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        var folder = await LoadAsync(id, ct);
+        if (await _db.FolderMemberships.AnyAsync(m => m.FolderId == id, ct)
+            || await _db.OrderItems.AnyAsync(i => i.ItemType == CatalogItemType.Folder && i.ItemId == id, ct))
+        {
+            throw new ConflictException("Bu qovluğun üzvləri və ya satışı var, silinmir. «Saytda göstər»i söndürün.");
+        }
+
+        _db.CartItems.RemoveRange(await _db.CartItems
+            .Where(i => i.ItemType == CatalogItemType.Folder && i.ItemId == id)
+            .ToListAsync(ct));
+        _db.TeacherFolders.Remove(folder);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<FolderMembersDto> GetMembersAsync(Guid id, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var members = await _db.FolderMemberships
+            .AsNoTracking()
+            .Include(m => m.User)
+            .Where(m => m.FolderId == id)
+            .OrderBy(m => m.ExpiresAt)
+            .ToListAsync(ct);
+
+        var inCarts = await _db.CartItems
+            .AsNoTracking()
+            .Where(i => i.ItemType == CatalogItemType.Folder && i.ItemId == id && i.Cart!.User != null)
+            .OrderByDescending(i => i.AddedAt)
+            .Select(i => new FolderCartInterestDto(
+                i.Cart!.User!.Id, i.Cart.User.FullName, i.Cart.User.Email, i.Cart.User.PhoneNumber, i.AddedAt))
+            .ToListAsync(ct);
+
+        return new FolderMembersDto(
+            members.Select(m => new FolderMemberDto(
+                m.Id, m.UserId, m.User!.FullName, m.User.Email, DriveEmailOf(m), m.User.PhoneNumber,
+                m.ExpiresAt, m.ExpiresAt > now)).ToList(),
+            inCarts);
+    }
+
+    public async Task GrantAsync(Guid id, GrantFolderRequest request, CancellationToken ct)
+    {
+        var folder = await LoadAsync(id, ct);
+        var email = request.Email.Trim().ToUpperInvariant();
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.NormalizedEmail == email, ct)
+                   ?? throw new NotFoundException(
+                       "Bu e-poçtla saytda hesab yoxdur. Müəllim əvvəlcə mimedu.az-da qeydiyyatdan keçməlidir.");
+
+        await _db.ExtendFolderAsync(id, user.Id, request.Days, ct);
+
+        // Səbətdə qalsa, müəllim artıq açılmış girişə görə təkrar ödəyə bilərdi.
+        _db.CartItems.RemoveRange(await _db.CartItems
+            .Where(i => i.ItemType == CatalogItemType.Folder && i.ItemId == id && i.Cart!.UserId == user.Id)
+            .ToListAsync(ct));
+        _db.AddNotification(
+            user.Id, NotificationKinds.Folder, $"«{folder.Name}» sizin üçün açıldı",
+            $"Giriş {request.Days} gün aktivdir. Drive və qrup linkləri qovluğun səhifəsindədir.", $"/qovluqlar/{id}");
+        await _db.SaveChangesAsync(ct);
+        _logger.LogInformation("Admin qovluğa giriş verdi. Qovluq: {FolderId}, İstifadəçi: {UserId}", id, user.Id);
+    }
+
+    public async Task RemoveMemberAsync(Guid id, Guid membershipId, CancellationToken ct)
+    {
+        var membership = await _db.FolderMemberships
+            .FirstOrDefaultAsync(m => m.Id == membershipId && m.FolderId == id, ct)
+            ?? throw NotFoundException.For("Üzv", membershipId);
+        _db.FolderMemberships.Remove(membership);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task ProcessExpirationsAsync(CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var soon = now.AddDays(ReminderDays);
+        var due = await _db.FolderMemberships
+            .Include(m => m.Folder)
+            .Include(m => m.User)
+            .Where(m => (!m.ExpiryHandled && m.ExpiresAt <= now)
+                        || (!m.ReminderSent && m.ExpiresAt > now && m.ExpiresAt <= soon))
+            .ToListAsync(ct);
+
+        foreach (var m in due)
+        {
+            var link = $"/qovluqlar/{m.FolderId}";
+            if (m.ExpiresAt > now)
+            {
+                // Bakı vaxtı (UTC+4).
+                var title = $"«{m.Folder!.Name}» girişi tezliklə bitir";
+                var text = $"Girişiniz {m.ExpiresAt.AddHours(4):dd.MM.yyyy} tarixində bitir. Davam etmək istəyirsinizsə, "
+                           + "yeniləyin: qalan günləriniz itmir.";
+                m.ReminderSent = true;
+                _db.AddNotification(m.UserId, NotificationKinds.Folder, title, text, link);
+                await _db.SaveChangesAsync(ct);
+                _emails.EmailUser(m.User!, title, text, link);
+                continue;
+            }
+
+            m.ReminderSent = true;
+            m.ExpiryHandled = true;
+            _db.AddNotification(
+                m.UserId, NotificationKinds.Folder, $"«{m.Folder!.Name}» girişiniz bitdi",
+                "Yeniləsəniz, qovluq yenidən açılacaq.", link);
+            await _db.SaveChangesAsync(ct);
+            await _emails.NotifyAdminsAsync(
+                "Qovluq girişi bitdi — Drive-dan çıxarın",
+                $"{m.User!.FullName} ({DriveEmailOf(m)}) — «{m.Folder.Name}». Yeniləməyibsə, Drive və qrupdan çıxarın.",
+                "/admin/qovluqlar", ct);
+        }
+    }
+
+    private static string DriveEmailOf(FolderMembership m) => m.DriveEmail ?? m.User?.Email ?? string.Empty;
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static IReadOnlyList<string> Lines(string text) =>
+        text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static void Apply(TeacherFolder folder, SaveFolderRequest request)
+    {
+        folder.Name = request.Name.Trim();
+        folder.Subject = request.Subject.Trim();
+        folder.Description = request.Description.Trim();
+        folder.Contents = string.Join('\n', request.Contents.Select(l => l.Trim()).Where(l => l.Length > 0));
+        folder.Price = request.Price;
+        folder.DurationDays = request.DurationDays;
+        folder.DriveUrl = Clean(request.DriveUrl);
+        folder.GroupUrl = Clean(request.GroupUrl);
+        folder.IsPublished = request.IsPublished;
+    }
+
+    private async Task<TeacherFolder> LoadAsync(Guid id, CancellationToken ct) =>
+        await _db.TeacherFolders.FirstOrDefaultAsync(f => f.Id == id, ct) ?? throw NotFoundException.For("Qovluq", id);
+
+    private async Task<List<FolderDto>> ToDtosAsync(IReadOnlyCollection<TeacherFolder> folders, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var ids = folders.Select(f => f.Id).ToList();
+        var mine = _currentUser.UserId is { } userId
+            ? await _db.FolderMemberships
+                .AsNoTracking()
+                .Include(m => m.User)
+                .Where(m => m.UserId == userId && ids.Contains(m.FolderId))
+                .ToDictionaryAsync(m => m.FolderId, ct)
+            : new Dictionary<Guid, FolderMembership>();
+
+        return folders.Select(f =>
+        {
+            var membership = mine.GetValueOrDefault(f.Id);
+            var hasAccess = membership is not null && membership.ExpiresAt > now;
+            return new FolderDto(
+                f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays,
+                membership?.ExpiresAt, hasAccess,
+                hasAccess ? f.DriveUrl : null,
+                hasAccess ? f.GroupUrl : null,
+                hasAccess ? DriveEmailOf(membership!) : null);
+        }).ToList();
+    }
+
+    private async Task<AdminFolderDto> ToAdminDtoAsync(TeacherFolder f, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        return new AdminFolderDto(
+            f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays, f.DriveUrl, f.GroupUrl,
+            f.IsPublished,
+            await _db.FolderMemberships.CountAsync(m => m.FolderId == f.Id && m.ExpiresAt > now, ct),
+            await _db.CartItems.CountAsync(i => i.ItemType == CatalogItemType.Folder && i.ItemId == f.Id, ct));
+    }
+}

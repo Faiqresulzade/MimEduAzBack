@@ -36,6 +36,7 @@ public sealed class CartService : ICartService
             CatalogItemType.Resource => await ResolveResourcePriceAsync(request.ItemId, userId, ct),
             CatalogItemType.Training => await ResolveTrainingPriceAsync(request.ItemId, userId, ct),
             CatalogItemType.Exam => await ResolveExamPriceAsync(request.ItemId, userId, ct),
+            CatalogItemType.Folder => await ResolveFolderPriceAsync(request.ItemId, userId, ct),
             _ => throw new BadRequestException("Naməlum məhsul növü.")
         };
 
@@ -204,6 +205,24 @@ public sealed class CartService : ICartService
         return exam.Price;
     }
 
+    /// <summary>Aktiv girişi olan da ala bilər — müddət uzanır.</summary>
+    private async Task<decimal> ResolveFolderPriceAsync(Guid folderId, Guid userId, CancellationToken ct)
+    {
+        var price = await _db.TeacherFolders
+            .Where(f => f.Id == folderId && f.IsPublished)
+            .Select(f => (decimal?)f.Price)
+            .FirstOrDefaultAsync(ct)
+            ?? throw NotFoundException.For("Qovluq", folderId);
+
+        // Drive girişi və qrup üçün müəllimlə əlaqə saxlanılır.
+        if (!await _db.Users.AnyAsync(u => u.Id == userId && u.PhoneNumber != null && u.PhoneNumber != "", ct))
+        {
+            throw new BadRequestException("Qovluğa qoşulmaq üçün əlaqə nömrənizi yazın.");
+        }
+
+        return price;
+    }
+
     private async Task<CartDto> ToDtoAsync(Cart cart, CancellationToken ct)
     {
         var items = cart.Items.OrderBy(i => i.AddedAt).ToList();
@@ -227,6 +246,12 @@ public sealed class CartService : ICartService
             .Where(e => examIds.Contains(e.Id))
             .ToDictionaryAsync(e => e.Id, e => e.Name, ct);
 
+        var folderIds = items.Where(i => i.ItemType == CatalogItemType.Folder).Select(i => i.ItemId).ToList();
+        var folderNames = await _db.TeacherFolders
+            .AsNoTracking()
+            .Where(f => folderIds.Contains(f.Id))
+            .ToDictionaryAsync(f => f.Id, f => $"{f.Name} — {f.DurationDays} günlük giriş", ct);
+
         var dtos = items.Select(i => new CartItemDto(
             i.Id,
             i.ItemType,
@@ -235,6 +260,7 @@ public sealed class CartService : ICartService
             {
                 CatalogItemType.Resource => resourceNames.GetValueOrDefault(i.ItemId, "Silinmiş resurs"),
                 CatalogItemType.Exam => examNames.GetValueOrDefault(i.ItemId, "Silinmiş sınaq"),
+                CatalogItemType.Folder => folderNames.GetValueOrDefault(i.ItemId, "Silinmiş qovluq"),
                 _ => trainingNames.GetValueOrDefault(i.ItemId, "Silinmiş təlim")
             },
             i.Price,

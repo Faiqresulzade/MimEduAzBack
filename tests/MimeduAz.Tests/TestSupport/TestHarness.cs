@@ -163,6 +163,8 @@ public sealed class FakeNotificationService : INotificationService
     {
     }
 
+    public Task NotifyAdminsAsync(string title, string body, string link, CancellationToken ct) => Task.CompletedTask;
+
     public void EmailUser(ApplicationUser user, string title, string text, string path)
     {
     }

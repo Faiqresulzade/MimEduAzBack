@@ -43,6 +43,8 @@ public sealed class ApplicationDbContext
     public DbSet<PayoutRequest> PayoutRequests => Set<PayoutRequest>();
     public DbSet<TeacherVerification> TeacherVerifications => Set<TeacherVerification>();
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+    public DbSet<TeacherFolder> TeacherFolders => Set<TeacherFolder>();
+    public DbSet<FolderMembership> FolderMemberships => Set<FolderMembership>();
 
     // IApplicationDbContext, IdentityDbContext-in Users/Roles/UserRoles xassələrini yenidən elan etmir -
     // baza sinfindəki DbSet-lər interfeysi olduğu kimi qarşılayır.

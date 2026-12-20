@@ -9,6 +9,7 @@ public static class NotificationKinds
     /// <summary>Admin ödənişli satış üçün müəllimdən ixtisas sənədi istəyib.</summary>
     public const string VerificationRequest = "verification-request";
     public const string Payout = "payout";
+    public const string Folder = "folder";
     /// <summary>Adminin yazdığı mesaj.</summary>
     public const string Message = "message";
     /// <summary>Admin üçün: baxılmalı yeni iş var.</summary>

@@ -220,6 +220,9 @@ public sealed class NotificationService : INotificationService
         }
     }
 
+    public Task NotifyAdminsAsync(string title, string body, string link, CancellationToken ct) =>
+        AddAdminNotificationAsync(title, body, link, ct);
+
     /// <summary>Adminlərin zəng nişanına düşür. Əsas əməliyyat artıq yadda saxlanılıb.</summary>
     private async Task AddAdminNotificationAsync(string title, string body, string link, CancellationToken ct)
     {

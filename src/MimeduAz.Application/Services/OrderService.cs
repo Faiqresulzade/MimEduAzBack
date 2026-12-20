@@ -74,6 +74,11 @@ public sealed class OrderService : IOrderService
             .Where(e => examIds.Contains(e.Id))
             .ToDictionaryAsync(e => e.Id, ct);
 
+        var folderIds = items.Where(i => i.ItemType == CatalogItemType.Folder).Select(i => i.ItemId).ToList();
+        var folders = await _db.TeacherFolders
+            .Where(f => folderIds.Contains(f.Id) && f.IsPublished)
+            .ToDictionaryAsync(f => f.Id, ct);
+
         var order = new Order
         {
             Code = await GenerateOrderCodeAsync(ct),
@@ -129,6 +134,25 @@ public sealed class OrderService : IOrderService
                     Price = item.Price,
                     CommissionAmount = examCommission,
                     AuthorPayoutAmount = item.Price - examCommission
+                });
+            }
+            else if (item.ItemType == CatalogItemType.Folder)
+            {
+                if (!folders.TryGetValue(item.ItemId, out var folder))
+                {
+                    throw new BadRequestException("Səbətdəki qovluq hazırda satışda deyil. Onu səbətdən silin.");
+                }
+
+                order.Items.Add(new OrderItem
+                {
+                    OrderId = order.Id,
+                    ItemType = CatalogItemType.Folder,
+                    ItemId = folder.Id,
+                    Name = $"{folder.Name} — {folder.DurationDays} günlük giriş",
+                    Price = item.Price,
+                    // Qovluq platformanın öz məhsuludur - müəllif payı yoxdur.
+                    CommissionAmount = 0m,
+                    AuthorPayoutAmount = 0m
                 });
             }
             else
