@@ -150,6 +150,71 @@ public sealed class NotificationService : INotificationService
         }
     }
 
+    public async Task NotifyAdminsOfPendingVerificationAsync(TeacherVerification verification, CancellationToken ct)
+    {
+        try
+        {
+            var recipients = await GetAdminEmailsAsync(ct);
+            if (recipients.Count == 0)
+            {
+                return;
+            }
+
+            Enqueue(
+                recipients,
+                $"Müəllim təsdiqi gözləyir: {verification.FullName}",
+                "Yeni müəllim təsdiqi gözləyir",
+                $"{Escape(verification.FullName)} · {Escape(verification.Subject)} · "
+                    + Escape(verification.School ?? "hələ işləmir"),
+                "/admin/muellim-tesdiqi",
+                "Müraciətə bax");
+        }
+        catch (Exception ex)
+        {
+            // Bildiriş müraciətin qəbulunu heç vaxt pozmamalıdır.
+            _logger.LogError(ex, "Müəllim təsdiqi bildirişi hazırlanarkən xəta baş verdi.");
+        }
+    }
+
+    public void NotifyTeacherOfVerification(TeacherVerification verification)
+    {
+        if (string.IsNullOrWhiteSpace(verification.User?.Email))
+        {
+            return;
+        }
+
+        var approved = verification.Status == TeacherVerificationStatus.Approved;
+        Enqueue(
+            new List<string> { verification.User.Email },
+            approved ? "Müəllim təsdiqiniz tamamlandı" : "Müəllim təsdiqi: düzəliş lazımdır",
+            approved ? "Təsdiqləndiniz" : "Müraciətiniz təsdiqlənmədi",
+            approved
+                ? "Adınızın yanında «Təsdiqlənmiş müəllim» nişanı görünür və ödənişli material sata bilərsiniz."
+                : $"Səbəb: {Escape(verification.RejectionReason ?? "—")}<br>Sənədi yenidən göndərə bilərsiniz.",
+            "/panel/tesdiq",
+            "Panelə keç");
+    }
+
+    private void Enqueue(List<string> recipients, string subject, string title, string html, string path, string button)
+    {
+        var body = $"""
+            <div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1F2937">
+              <h2 style="color:#014572;margin:0 0 16px">{title}</h2>
+              <p>{html}</p>
+              <p style="margin:20px 0">
+                <a href="{_options.SiteUrl.TrimEnd('/')}{path}"
+                   style="background:#014572;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">{button}</a>
+              </p>
+              <p style="color:#6B7280;font-size:12px">Bu məktub mimedu.az tərəfindən avtomatik göndərilib.</p>
+            </div>
+            """;
+
+        if (!_emails.TryEnqueue(new EmailMessage(recipients, subject, body)))
+        {
+            _logger.LogWarning("Bildiriş növbəyə əlavə edilə bilmədi: {Subject}", title);
+        }
+    }
+
     private async Task<List<string>> GetAdminEmailsAsync(CancellationToken ct)
     {
         var adminRoleIds = await _db.Roles

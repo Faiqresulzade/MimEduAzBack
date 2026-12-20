@@ -44,6 +44,7 @@ public interface IApplicationDbContext
     DbSet<AiQuotaGrant> AiQuotaGrants { get; }
     DbSet<PaymentLog> PaymentLogs { get; }
     DbSet<PayoutRequest> PayoutRequests { get; }
+    DbSet<TeacherVerification> TeacherVerifications { get; }
 
     DatabaseFacade Database { get; }
 

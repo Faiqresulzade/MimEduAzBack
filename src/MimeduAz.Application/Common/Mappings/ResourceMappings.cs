@@ -40,7 +40,8 @@ public static class ResourceMappings
             context.IsPurchased,
             CanAccess(r, context),
             r.CreatedAt,
-            r.ApprovedAt);
+            r.ApprovedAt,
+            r.Author?.TeacherVerifiedAt is not null);
     }
 
     public static ResourceDetailDto ToDetailDto(this Resource r, ResourceViewContext? view = null)
@@ -71,7 +72,8 @@ public static class ResourceMappings
             context.IsPurchased,
             CanAccess(r, context),
             r.CreatedAt,
-            r.ApprovedAt);
+            r.ApprovedAt,
+            r.Author?.TeacherVerifiedAt is not null);
     }
 
     /// <summary>

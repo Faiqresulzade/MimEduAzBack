@@ -155,4 +155,11 @@ public sealed class FakeNotificationService : INotificationService
         _notified.Add(exam.Id);
         return Task.CompletedTask;
     }
+
+    public Task NotifyAdminsOfPendingVerificationAsync(TeacherVerification verification, CancellationToken ct) =>
+        Task.CompletedTask;
+
+    public void NotifyTeacherOfVerification(TeacherVerification verification)
+    {
+    }
 }

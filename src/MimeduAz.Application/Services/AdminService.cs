@@ -340,7 +340,8 @@ public sealed class AdminService : IAdminService
             resources?.Rejected ?? 0,
             resources?.Downloads ?? 0,
             await _db.BlogPosts.CountAsync(ct),
-            await _db.Certificates.CountAsync(ct));
+            await _db.Certificates.CountAsync(ct),
+            await _db.TeacherVerifications.CountAsync(v => v.Status == TeacherVerificationStatus.Pending, ct));
     }
 
     private async Task<AdminTrainingStatsDto> BuildTrainingStatsAsync(CancellationToken ct)

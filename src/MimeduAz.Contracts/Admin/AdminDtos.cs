@@ -87,7 +87,9 @@ public sealed record AdminContentStatsDto(
     int RejectedResources,
     int TotalDownloads,
     int BlogPosts,
-    int IssuedCertificates);
+    int IssuedCertificates,
+    /// <summary>Baxılmağı gözləyən müəllim təsdiqi müraciətləri.</summary>
+    int PendingVerifications);
 
 /// <summary>Təlim və qeydiyyat sayları.</summary>
 public sealed record AdminTrainingStatsDto(

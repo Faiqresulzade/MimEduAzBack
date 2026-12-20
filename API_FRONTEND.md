@@ -1008,3 +1008,17 @@ async function apiFetch(path: string, options: RequestInit = {}) {
 | `tural@mimedu.az` | `Student123!` | Student |
 
 Test sertifikat kodu: **`MIM-2026-4417`** (`/certificates/verify/MIM-2026-4417` ilə sınayın).
+
+## Müəllim təsdiqi (20.12.2026)
+
+| Endpoint | Kim | Təsvir |
+|---|---|---|
+| `GET /verification/mine` | Teacher/Admin | Öz müraciəti; göndərilməyibsə `204` |
+| `POST /verification` | Teacher/Admin | multipart: `FullName`, `Subject`, `School?` (boş = hələ işləmir), `Note?`, `DocumentType` (`Diploma`/`Certificate`/`Employment`), `file` (JPG/PNG/WEBP/PDF, 10 MB). Gözləyən/təsdiqli müraciət varsa `409` |
+| `GET /admin/verifications` | Admin | Bütün müraciətlər |
+| `GET /admin/verifications/{id}/file` | Admin | Sənəd (yalnız qərara qədər) |
+| `POST /admin/verifications/{id}/approve` | Admin | Təsdiq |
+| `POST /admin/verifications/{id}/reject` | Admin | `{ reason }` məcburidir; təsdiqlənmiş müəllimdə təsdiqi ləğv edir |
+
+Təsdiqsiz müəllim ödənişli resurs/sınaq yaratmaq istəsə `403` və izahedici `message` qayıdır.
+Yeni sahələr: resurslarda `authorVerified`, müəllif profilində `isVerified`, `dashboard.content.pendingVerifications`.

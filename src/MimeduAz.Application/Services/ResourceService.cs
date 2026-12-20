@@ -127,6 +127,11 @@ public sealed class ResourceService : IResourceService
     {
         var authorId = _currentUser.RequireUserId();
 
+        if (request.IsPaid)
+        {
+            await _db.EnsureCanSellAsync(_currentUser, ct);
+        }
+
         ValidateFile(file);
 
         var storedPath = await _files.SaveAsync(file.Content, file.FileName, ct);
@@ -175,6 +180,11 @@ public sealed class ResourceService : IResourceService
         {
             throw new ValidationFailedException(
                 "isPaid", "Xarici link resursu yalnız pulsuz ola bilər. Ödənişli satış üçün video dərs və ya fayl yükləyin.");
+        }
+
+        if (request.IsPaid)
+        {
+            await _db.EnsureCanSellAsync(_currentUser, ct);
         }
 
         var resource = new Resource
@@ -405,7 +415,8 @@ public sealed class ResourceService : IResourceService
             author.Subject,
             resources.Count,
             resources.Sum(r => r.Downloads),
-            await MapManyAsync(resources, ct));
+            await MapManyAsync(resources, ct),
+            author.TeacherVerifiedAt is not null);
     }
 
     /// <summary>Yeni yaradılan resurs həmişə müəllifin öz gözü ilə qaytarılır.</summary>

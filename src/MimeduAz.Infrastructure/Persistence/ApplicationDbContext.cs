@@ -41,6 +41,7 @@ public sealed class ApplicationDbContext
     public DbSet<AiQuotaGrant> AiQuotaGrants => Set<AiQuotaGrant>();
     public DbSet<PaymentLog> PaymentLogs => Set<PaymentLog>();
     public DbSet<PayoutRequest> PayoutRequests => Set<PayoutRequest>();
+    public DbSet<TeacherVerification> TeacherVerifications => Set<TeacherVerification>();
 
     // IApplicationDbContext, IdentityDbContext-in Users/Roles/UserRoles xassələrini yenidən elan etmir -
     // baza sinfindəki DbSet-lər interfeysi olduğu kimi qarşılayır.

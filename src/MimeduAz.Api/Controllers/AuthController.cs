@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Services;
 using MimeduAz.Contracts.Auth;
 using MimeduAz.Contracts.Common;
@@ -99,9 +100,14 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> DeleteMe(CancellationToken ct)
+    public async Task<IActionResult> DeleteMe(
+        [FromServices] ITeacherVerificationService verifications,
+        [FromServices] ICurrentUserService currentUser,
+        CancellationToken ct)
     {
+        var userId = currentUser.RequireUserId();
         await _auth.DeleteCurrentAccountAsync(ct);
+        await verifications.RemoveForUserAsync(userId, ct);
         return NoContent();
     }
 }

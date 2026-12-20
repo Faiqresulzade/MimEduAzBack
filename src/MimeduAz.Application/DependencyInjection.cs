@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<OrderFulfillment>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IPayoutService, PayoutService>();
+        services.AddScoped<ITeacherVerificationService, TeacherVerificationService>();
 
         // Limit sayğacları bütün sorğular arasında paylaşılır.
         services.TryAddSingleton(TimeProvider.System);

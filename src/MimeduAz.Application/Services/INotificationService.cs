@@ -17,4 +17,10 @@ public interface INotificationService
     /// Yeni sınaq moderasiya növbəsinə düşəndə bütün adminlərə məktub göndərir.
     /// </summary>
     Task NotifyAdminsOfPendingExamAsync(Exam exam, CancellationToken ct);
+
+    /// <summary>Müəllim ixtisas sənədi göndərəndə adminlərə xəbər verir (sənəd məktuba qoşulmur).</summary>
+    Task NotifyAdminsOfPendingVerificationAsync(TeacherVerification verification, CancellationToken ct);
+
+    /// <summary>Təsdiqin nəticəsini müəllimə yazır. <c>User</c> yüklənmiş olmalıdır.</summary>
+    void NotifyTeacherOfVerification(TeacherVerification verification);
 }

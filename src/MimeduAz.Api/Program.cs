@@ -278,6 +278,19 @@ if (swaggerEnabled)
 app.UseHttpsRedirection();
 
 // Yüklənmiş resurs faylları /uploads/... altında statik olaraq verilir.
+// "private/" (müəllimlərin təsdiq sənədləri) lokal diskdə saxlananda da heç vaxt birbaşa verilmir.
+app.Use((context, next) =>
+{
+    // Seqment üzrə yoxlanılır: "//private/..." kimi ünvanlar da keçməsin.
+    var segments = (context.Request.Path.Value ?? string.Empty).Split('/', '\\');
+    if (segments.Contains("private", StringComparer.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return Task.CompletedTask;
+    }
+
+    return next(context);
+});
 app.UseStaticFiles();
 
 app.UseCors(CorsPolicy);

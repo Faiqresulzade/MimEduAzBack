@@ -179,6 +179,11 @@ public sealed class ExamService : IExamService
 
         ValidateSections(request.Sections);
 
+        if (request.IsPaid)
+        {
+            await _db.EnsureCanSellAsync(_currentUser, ct);
+        }
+
         var exam = new Exam
         {
             Name = request.Name.Trim(),
@@ -213,6 +218,11 @@ public sealed class ExamService : IExamService
     {
         var exam = await LoadWithContentAsync(id, tracking: true, ct);
         RequireOwnership(exam);
+
+        if (request.IsPaid && !exam.IsPaid)
+        {
+            await _db.EnsureCanSellAsync(_currentUser, ct);
+        }
 
         exam.Name = request.Name.Trim();
         exam.Description = request.Description.Trim();

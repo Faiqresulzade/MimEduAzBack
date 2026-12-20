@@ -19,6 +19,9 @@ public class ApplicationUser : IdentityUser<Guid>
     public DateTime? TermsAcceptedAt { get; set; }
     public string? TermsVersion { get; set; }
 
+    /// <summary>İxtisası admin tərəfindən təsdiqlənən an. null — təsdiqlənməyib.</summary>
+    public DateTime? TeacherVerifiedAt { get; set; }
+
     public ICollection<Resource> Resources { get; set; } = new List<Resource>();
     public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();
     public ICollection<Certificate> Certificates { get; set; } = new List<Certificate>();

@@ -26,7 +26,9 @@ public sealed record ResourceDto(
     /// </summary>
     bool CanAccess,
     DateTime CreatedAt,
-    DateTime? ApprovedAt);
+    DateTime? ApprovedAt,
+    /// <summary>Müəllifin ixtisası admin tərəfindən təsdiqlənib.</summary>
+    bool AuthorVerified);
 
 /// <summary>Resursun detal səhifəsi üçün model.</summary>
 public sealed record ResourceDetailDto(
@@ -55,7 +57,9 @@ public sealed record ResourceDetailDto(
     bool IsPurchased,
     bool CanAccess,
     DateTime CreatedAt,
-    DateTime? ApprovedAt);
+    DateTime? ApprovedAt,
+    /// <summary>Müəllifin ixtisası admin tərəfindən təsdiqlənib.</summary>
+    bool AuthorVerified);
 
 /// <summary>Resurs yükləmə sorğusu (multipart/form-data ilə fayl birlikdə göndərilir).</summary>
 public sealed class CreateResourceRequest
@@ -90,7 +94,8 @@ public sealed record AuthorProfileDto(
     string? Subject,
     int ResourceCount,
     int TotalDownloads,
-    IReadOnlyList<ResourceDto> Resources);
+    IReadOnlyList<ResourceDto> Resources,
+    bool IsVerified);
 
 /// <summary>
 /// Fayl yüklənmədən link əsaslı resurs yaratmaq (video dərs və ya xarici material).
