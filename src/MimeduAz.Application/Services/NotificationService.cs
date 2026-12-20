@@ -204,7 +204,7 @@ public sealed class NotificationService : INotificationService
             approved ? "Müəllim təsdiqiniz tamamlandı" : "Müəllim təsdiqi: düzəliş lazımdır",
             approved ? "Təsdiqləndiniz" : "Müraciətiniz təsdiqlənmədi",
             approved
-                ? "Adınızın yanında «Təsdiqlənmiş müəllim» nişanı görünür və ödənişli material sata bilərsiniz."
+                ? Escape(TeacherVerificationService.ApprovedText(verification))
                 : $"Səbəb: {Escape(verification.RejectionReason ?? "—")}<br>Sənədi yenidən göndərə bilərsiniz.",
             "/panel/tesdiq",
             "Panelə keç");

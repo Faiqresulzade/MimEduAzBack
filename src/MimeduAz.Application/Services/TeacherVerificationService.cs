@@ -181,7 +181,7 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
         item.User!.TeacherVerifiedAt = item.DecidedAt;
         _db.AddNotification(
             item.UserId, NotificationKinds.Verification, "Müəllim təsdiqiniz tamamlandı",
-            "Adınızın yanında «Təsdiqlənmiş müəllim» nişanı görünür və ödənişli material sata bilərsiniz. " + FolderText(item),
+            ApprovedText(item),
             "/panel/tesdiq");
         await _db.SaveChangesAsync(ct);
 
@@ -194,9 +194,14 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
     {
         var subjects = string.Join(", ", FolderTeacherRules.SubjectsOf(item));
         return item.VideoCheckedAt is null
-            ? "Müəllim qovluğuna qoşulmaq üçün sizinlə qısa video zəng də edəcəyik."
+            ? "Müəllim qovluğuna qoşulmaq üçün sizinlə qısa video zəng edəcəyik."
             : $"{subjects} üzrə müəllim qovluğuna qoşula bilərsiniz.";
     }
+
+    /// <summary>Təsdiq bildirişi və e-poçtu: diplom təsdiqi və qovluğa növbəti addım.</summary>
+    public static string ApprovedText(TeacherVerification item) =>
+        $"Diplomunuz təsdiqləndi. Təsdiqlənmiş fənniniz: {string.Join(", ", FolderTeacherRules.SubjectsOf(item))}. "
+        + FolderText(item);
 
     public async Task<AdminTeacherVerificationDto> SetVideoCheckAsync(Guid id, bool done, CancellationToken ct)
     {
