@@ -329,4 +329,6 @@ Sayt:
 - `formatDate` ay adlarını özü yazır (Chrome-da `az` dili yoxdur, "2026 M12 20" çıxırdı).
 - Poster yüklənəndə brauzerdə kiçildilir (`src/lib/posterImage.ts`, maks. 1500 px, WEBP/JPEG).
 
+- **Qovluq sənədləri saytda + gizli iz** (20.12): ətraflı `CHANGELOG_FOLDER_LIBRARY.md`. Drive xidmət hesabı ilə oxunur (`GoogleDrive__ServiceAccountJson` Render env-də olmalıdır), hər endirmədə müəllimin izi; admin yayılmış faylı yükləyib sahibini tapır. Müəllimlərin birbaşa Drive girişi hələ açıqdır — istifadəçi əvvəl sayt variantını yoxlayıb sonra bağlayacaq.
+
 **Sonraya saxlanılıb** (istifadəçi sayt işləri bitəndə xatırlatmağı istəyib): köməkçi (Əsrə xanım) üçün yalnız qovluqları və üzvləri görən ayrıca giriş.

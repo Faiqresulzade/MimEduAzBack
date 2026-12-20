@@ -111,6 +111,15 @@ public static class DependencyInjection
         services.AddHostedService<PaymentStatusWorker>();
         services.AddHostedService<Folders.FolderExpiryWorker>();
 
+        // Müəllim qovluqlarının sənədləri: Drive yalnız oxunur, endirilən hər nüsxəyə gizli iz qoyulur.
+        services.Configure<GoogleDriveOptions>(configuration.GetSection(GoogleDriveOptions.SectionName));
+        services.AddMemoryCache();
+        // Singleton: xidmət hesabının tokeni və metadata keşi sorğular arasında paylaşılır.
+        services.AddHttpClient(nameof(Folders.GoogleDriveClient), client => client.Timeout = TimeSpan.FromSeconds(90));
+        services.AddSingleton<IDriveClient>(sp => ActivatorUtilities.CreateInstance<Folders.GoogleDriveClient>(
+            sp, sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(Folders.GoogleDriveClient))));
+        services.AddSingleton<IDocumentMarker, Folders.DocumentMarker>();
+
         services.AddScoped<DataSeeder>();
 
         // Audit log: növbə singleton-dur, bazaya yazan servis arxa planda işləyir.

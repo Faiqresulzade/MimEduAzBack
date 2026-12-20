@@ -13,8 +13,54 @@ namespace MimeduAz.Api.Controllers;
 public sealed class FoldersController : ControllerBase
 {
     private readonly IFolderService _folders;
+    private readonly IFolderLibraryService _library;
 
-    public FoldersController(IFolderService folders) => _folders = folders;
+    public FoldersController(IFolderService folders, IFolderLibraryService library)
+    {
+        _folders = folders;
+        _library = library;
+    }
+
+    /// <summary>Qovluğun sənədləri (Drive-dan). parent boşdursa kök. Yalnız aktiv üzv və admin.</summary>
+    [HttpGet("folders/{id:guid}/library")]
+    [Authorize]
+    public async Task<ActionResult<FolderLibraryDto>> Library(Guid id, [FromQuery] string? parent, CancellationToken ct) =>
+        Ok(await _library.ListAsync(id, parent, ct));
+
+    /// <summary>Faylı müəllimin gizli izi ilə endirir. format: pdf, docx, xlsx, pptx (Google sənədlərində seçim).</summary>
+    [HttpGet("folders/{id:guid}/library/{fileId}/download")]
+    [Authorize]
+    [Produces("application/octet-stream")]
+    public async Task<IActionResult> LibraryDownload(Guid id, string fileId, [FromQuery] string? format, CancellationToken ct)
+    {
+        var file = await _library.DownloadAsync(id, fileId, format, ct);
+        Response.Headers.ContentDisposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("attachment")
+            { FileNameStar = file.FileName }.ToString();
+        Response.Headers.CacheControl = "no-store";
+        return File(file.Content, file.ContentType);
+    }
+
+    /// <summary>Drive bağlantısı qurulubmu və qovluğu hansı e-poçtla paylaşmaq lazımdır.</summary>
+    [HttpGet("admin/folders/library-status")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public ActionResult<FolderLibraryStatusDto> LibraryStatus() => Ok(_library.Status());
+
+    /// <summary>Yayılmış sənədi yükləyib kimin nüsxəsi olduğunu tapır.</summary>
+    [HttpPost("admin/folders/trace")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [RequestSizeLimit(60 * 1024 * 1024)]
+    public async Task<ActionResult<TraceResultDto>> Trace(IFormFile file, CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms, ct);
+        return Ok(await _library.TraceFileAsync(ms.ToArray(), file.FileName, ct));
+    }
+
+    /// <summary>Mətndən (kopyalanmış parça və ya MM-XXXX-XXXX kodu) sahibi tapır.</summary>
+    [HttpPost("admin/folders/trace-text")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<TraceResultDto>> TraceText(TraceTextRequest request, CancellationToken ct) =>
+        Ok(await _library.TraceTextAsync(request.Text, ct));
 
     [HttpGet("folders")]
     [AllowAnonymous]
