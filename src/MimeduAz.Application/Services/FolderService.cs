@@ -75,6 +75,7 @@ public sealed class FolderService : IFolderService
     private readonly ICurrentUserService _currentUser;
     private readonly INotificationService _emails;
     private readonly IFileStorageService _files;
+    private readonly IPosterImageProcessor _posters;
     private readonly FileStorageOptions _storage;
     private readonly ILogger<FolderService> _logger;
 
@@ -83,6 +84,7 @@ public sealed class FolderService : IFolderService
         ICurrentUserService currentUser,
         INotificationService emails,
         IFileStorageService files,
+        IPosterImageProcessor posters,
         IOptions<FileStorageOptions> storage,
         ILogger<FolderService> logger)
     {
@@ -90,6 +92,7 @@ public sealed class FolderService : IFolderService
         _currentUser = currentUser;
         _emails = emails;
         _files = files;
+        _posters = posters;
         _storage = storage.Value;
         _logger = logger;
     }
@@ -231,7 +234,14 @@ public sealed class FolderService : IFolderService
 
         var folder = await LoadAsync(id, ct);
         var oldPath = folder.PosterPath;
-        folder.PosterPath = await _files.SaveAsync(poster.Content, poster.FileName, ct, PosterFolder);
+        using (var compressed = await _posters.CompressAsync(poster.Content, ct))
+        {
+            // Sıxılmasa (oxunmayan şəkil) orijinal saxlanılır.
+            if (compressed is null) poster.Content.Position = 0;
+            folder.PosterPath = compressed is null
+                ? await _files.SaveAsync(poster.Content, poster.FileName, ct, PosterFolder)
+                : await _files.SaveAsync(compressed, Path.GetFileNameWithoutExtension(poster.FileName) + ".webp", ct, PosterFolder);
+        }
         await _db.SaveChangesAsync(ct);
         await DeleteFileQuietlyAsync(oldPath, ct);
         return await ToAdminDtoAsync(folder, ct);

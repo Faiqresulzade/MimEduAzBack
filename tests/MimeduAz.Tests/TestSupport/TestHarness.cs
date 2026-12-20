@@ -72,6 +72,12 @@ public sealed class FakeCurrentUserService : ICurrentUserService
 }
 
 /// <summary>Faylı diskə yazmadan yadda saxlayan saxta storage.</summary>
+/// <summary>Testdə şəkil sıxılmır — orijinal saxlanılır.</summary>
+public sealed class NoPosterCompression : IPosterImageProcessor
+{
+    public Task<MemoryStream?> CompressAsync(Stream source, CancellationToken ct) => Task.FromResult<MemoryStream?>(null);
+}
+
 public sealed class FakeFileStorageService : IFileStorageService
 {
     private readonly Dictionary<string, byte[]> _files = new();

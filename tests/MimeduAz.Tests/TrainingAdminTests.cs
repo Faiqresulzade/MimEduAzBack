@@ -159,6 +159,7 @@ public sealed class TrainingAdminTests
             new FakeCertificateDocumentService(),
             TestHarness.Logger<CertificateService>()),
         storage ?? new FakeFileStorageService(),
+        new NoPosterCompression(),
         TestHarness.FileStorage(),
         TestHarness.Logger<TrainingService>());
 

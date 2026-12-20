@@ -21,6 +21,7 @@ public sealed class TrainingService : ITrainingService
 
     private readonly ICertificateService _certificates;
     private readonly IFileStorageService _files;
+    private readonly IPosterImageProcessor _posters;
     private readonly FileStorageOptions _storage;
     private readonly ILogger<TrainingService> _logger;
 
@@ -29,6 +30,7 @@ public sealed class TrainingService : ITrainingService
         ICurrentUserService currentUser,
         ICertificateService certificates,
         IFileStorageService files,
+        IPosterImageProcessor posters,
         IOptions<FileStorageOptions> storage,
         ILogger<TrainingService> logger)
     {
@@ -36,6 +38,7 @@ public sealed class TrainingService : ITrainingService
         _currentUser = currentUser;
         _certificates = certificates;
         _files = files;
+        _posters = posters;
         _storage = storage.Value;
         _logger = logger;
     }
@@ -50,7 +53,14 @@ public sealed class TrainingService : ITrainingService
             ?? throw NotFoundException.For("Təlim", id);
 
         var oldPath = training.PosterPath;
-        training.PosterPath = await _files.SaveAsync(poster.Content, poster.FileName, ct, PosterFolder);
+        using (var compressed = await _posters.CompressAsync(poster.Content, ct))
+        {
+            // Sıxılmasa (oxunmayan şəkil) orijinal saxlanılır.
+            if (compressed is null) poster.Content.Position = 0;
+            training.PosterPath = compressed is null
+                ? await _files.SaveAsync(poster.Content, poster.FileName, ct, PosterFolder)
+                : await _files.SaveAsync(compressed, Path.GetFileNameWithoutExtension(poster.FileName) + ".webp", ct, PosterFolder);
+        }
         await _db.SaveChangesAsync(ct);
 
         await DeleteFileQuietlyAsync(oldPath, ct);

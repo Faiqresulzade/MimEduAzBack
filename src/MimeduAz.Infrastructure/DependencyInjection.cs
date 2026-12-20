@@ -110,6 +110,8 @@ public static class DependencyInjection
         // Pending sifarişlərin bankdan statusunu yoxlayan fon işi.
         services.AddHostedService<PaymentStatusWorker>();
         services.AddHostedService<Folders.FolderExpiryWorker>();
+        services.AddSingleton<IPosterImageProcessor, Images.PosterImageProcessor>();
+        services.AddHostedService<Images.PosterBackfillWorker>();
 
         // Müəllim qovluqlarının sənədləri: Drive yalnız oxunur, endirilən hər nüsxəyə gizli iz qoyulur.
         services.Configure<GoogleDriveOptions>(configuration.GetSection(GoogleDriveOptions.SectionName));
