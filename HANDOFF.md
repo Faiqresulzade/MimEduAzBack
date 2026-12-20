@@ -323,7 +323,7 @@ Sayt:
 - **Qiymət limiti** (yalnız yeni materiallar): min 0,50 ₼; Test/KSQ və iş vərəqi 1,50; təqdimat 3; metodik vəsait və video 5. Backend `ResourcePriceLimits`, sayt `RESOURCE_PRICE_MAX` — birlikdə dəyişdirilir.
 - Yükləmə: 22 məktəb fənni + "Digər" (`SUBJECTS`, `SubjectSelect`); fənn və sinif əvvəlcədən seçilmir. Kataloq filtrində yalnız materialı olan fənlər çıxır. Mobil tətbiqdə siyahı hələ köhnədir.
 - **Bildirişlər**: `/bildirisler`, başlıqda `NotificationBell` (2 dəqiqədən bir yoxlanır), Moderasiyada `SellerCheck`, İstifadəçilərdə axtarış və «Mesaj yaz». Mobil tətbiqdə hələ yoxdur.
-- **Müəllim qovluqları**: `/qovluqlar`, `/qovluqlar/:id`, `/panel/qovluqlarim`, `/admin/qovluqlar`; ana səhifədə `FoldersSection` (satışda qovluq yoxdursa görünmür). Mobil tətbiqdə hələ yoxdur.
+- **Müəllim qovluqları**: `/qovluqlar`, `/qovluqlar/:id`, `/panel/qovluqlarim`, `/admin/qovluqlar`; ana səhifədə təlim posterlərindən sonra `FoldersSection` sürüşən posterləri (`FolderPoster` migration; posteri olmayan qovluq üçün `FolderCover` üzlüyü çəkilir; satışda qovluq yoxdursa görünmür). Telefonun alt menyusunda «Sınaqlar» yerinə «Qovluqlar» durur; bütün bölmələr ana səhifədəki `homeSections` kartlarındadır. Mobil tətbiqdə hələ yoxdur.
 - **Müəllim təsdiqi**: `/panel/tesdiq` (müəllim), `/admin/muellim-tesdiqi` (admin), `VerifiedBadge` nişanı; `useSellerState` + `SellerGate` ödənişli satışı təsdiqsiz bağlayır.
 - Ana səhifə: təlimlər yüklənənə qədər `PosterPlaceholder` durur, sonuncu posterlər `localStorage`-də (`mimedu.home.posters`) saxlanılır — köhnə düzülüş gözə görünmür.
 - `formatDate` ay adlarını özü yazır (Chrome-da `az` dili yoxdur, "2026 M12 20" çıxırdı).

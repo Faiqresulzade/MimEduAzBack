@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
+using MimeduAz.Application.Common.Options;
 using MimeduAz.Application.Common.Utilities;
 using MimeduAz.Contracts.Folders;
 using MimeduAz.Domain.Constants;
@@ -23,6 +25,8 @@ public interface IFolderService
     Task<AdminFolderDto> CreateAsync(SaveFolderRequest request, CancellationToken ct);
     Task<AdminFolderDto> UpdateAsync(Guid id, SaveFolderRequest request, CancellationToken ct);
     Task DeleteAsync(Guid id, CancellationToken ct);
+    Task<AdminFolderDto> SetPosterAsync(Guid id, FolderPosterUpload poster, CancellationToken ct);
+    Task<AdminFolderDto> RemovePosterAsync(Guid id, CancellationToken ct);
     Task<FolderMembersDto> GetMembersAsync(Guid id, CancellationToken ct);
     Task GrantAsync(Guid id, GrantFolderRequest request, CancellationToken ct);
     Task RemoveMemberAsync(Guid id, Guid membershipId, CancellationToken ct);
@@ -65,21 +69,28 @@ public static class FolderAccess
 public sealed class FolderService : IFolderService
 {
     private const int ReminderDays = 3;
+    private const string PosterFolder = "uploads/folders";
 
     private readonly IApplicationDbContext _db;
     private readonly ICurrentUserService _currentUser;
     private readonly INotificationService _emails;
+    private readonly IFileStorageService _files;
+    private readonly FileStorageOptions _storage;
     private readonly ILogger<FolderService> _logger;
 
     public FolderService(
         IApplicationDbContext db,
         ICurrentUserService currentUser,
         INotificationService emails,
+        IFileStorageService files,
+        IOptions<FileStorageOptions> storage,
         ILogger<FolderService> logger)
     {
         _db = db;
         _currentUser = currentUser;
         _emails = emails;
+        _files = files;
+        _storage = storage.Value;
         _logger = logger;
     }
 
@@ -200,7 +211,61 @@ public sealed class FolderService : IFolderService
             .ToListAsync(ct));
         _db.TeacherFolders.Remove(folder);
         await _db.SaveChangesAsync(ct);
+        await DeleteFileQuietlyAsync(folder.PosterPath, ct);
     }
+
+    public async Task<AdminFolderDto> SetPosterAsync(Guid id, FolderPosterUpload poster, CancellationToken ct)
+    {
+        if (poster.Length <= 0 || poster.Length > _storage.MaxImageSizeBytes)
+        {
+            throw new ValidationFailedException(
+                "file", $"Şəklin ölçüsü {_storage.MaxImageSizeBytes / (1024 * 1024)} MB-dan çox ola bilməz.");
+        }
+
+        if (!_storage.AllowedImageExtensions.Contains(Path.GetExtension(poster.FileName), StringComparer.OrdinalIgnoreCase))
+        {
+            throw new ValidationFailedException(
+                "file", $"Yalnız bu formatlar qəbul olunur: {string.Join(", ", _storage.AllowedImageExtensions)}.");
+        }
+
+        var folder = await LoadAsync(id, ct);
+        var oldPath = folder.PosterPath;
+        folder.PosterPath = await _files.SaveAsync(poster.Content, poster.FileName, ct, PosterFolder);
+        await _db.SaveChangesAsync(ct);
+        await DeleteFileQuietlyAsync(oldPath, ct);
+        return await ToAdminDtoAsync(folder, ct);
+    }
+
+    public async Task<AdminFolderDto> RemovePosterAsync(Guid id, CancellationToken ct)
+    {
+        var folder = await LoadAsync(id, ct);
+        var oldPath = folder.PosterPath;
+        folder.PosterPath = null;
+        await _db.SaveChangesAsync(ct);
+        await DeleteFileQuietlyAsync(oldPath, ct);
+        return await ToAdminDtoAsync(folder, ct);
+    }
+
+    /// <summary>Köhnə faylın qalması əsas əməliyyatı pozmamalıdır — xəta yalnız qeyd olunur.</summary>
+    private async Task DeleteFileQuietlyAsync(string? path, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            await _files.DeleteAsync(path, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Qovluğun posteri silinmədi: {Path}", path);
+        }
+    }
+
+    private static string? PosterUrl(TeacherFolder f) =>
+        string.IsNullOrWhiteSpace(f.PosterPath) ? null : "/" + f.PosterPath.TrimStart('/');
 
     public async Task<FolderMembersDto> GetMembersAsync(Guid id, CancellationToken ct)
     {
@@ -302,7 +367,11 @@ public sealed class FolderService : IFolderService
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static IReadOnlyList<string> Lines(string text) =>
-        text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // Sətrin əvvəlində əl ilə qoyulan "~", "-", "•" işarələri atılır — sayt öz nişanını qoyur.
+        text.Split('\n')
+            .Select(line => line.Trim().TrimStart('~', '-', '–', '•', '*', ' ').Trim())
+            .Where(line => line.Length > 0)
+            .ToList();
 
     private static void Apply(TeacherFolder folder, SaveFolderRequest request)
     {
@@ -339,7 +408,7 @@ public sealed class FolderService : IFolderService
             var hasAccess = membership is not null && membership.ExpiresAt > now;
             return new FolderDto(
                 f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays,
-                membership?.ExpiresAt, hasAccess, f.GuideVideoUrl,
+                membership?.ExpiresAt, hasAccess, PosterUrl(f), f.GuideVideoUrl,
                 hasAccess ? f.DriveUrl : null,
                 hasAccess ? f.ContactPhone : null,
                 hasAccess ? membership!.DriveEmail : null);
@@ -351,7 +420,7 @@ public sealed class FolderService : IFolderService
         var now = DateTime.UtcNow;
         return new AdminFolderDto(
             f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays, f.DriveUrl, f.ContactPhone, f.GuideVideoUrl,
-            f.IsPublished,
+            PosterUrl(f), f.IsPublished,
             await _db.FolderMemberships.CountAsync(m => m.FolderId == f.Id && m.ExpiresAt > now, ct),
             await _db.CartItems.CountAsync(i => i.ItemType == CatalogItemType.Folder && i.ItemId == f.Id, ct));
     }

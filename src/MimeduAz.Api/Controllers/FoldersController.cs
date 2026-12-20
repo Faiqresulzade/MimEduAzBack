@@ -63,6 +63,21 @@ public sealed class FoldersController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Qovluğun posterini yükləyir (jpg, png, webp; maks. 5 MB).</summary>
+    [HttpPost("admin/folders/{id:guid}/poster")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    public async Task<ActionResult<AdminFolderDto>> UploadPoster(Guid id, IFormFile file, CancellationToken ct)
+    {
+        await using var stream = file.OpenReadStream();
+        return Ok(await _folders.SetPosterAsync(id, new FolderPosterUpload(stream, file.FileName, file.Length), ct));
+    }
+
+    [HttpDelete("admin/folders/{id:guid}/poster")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<AdminFolderDto>> RemovePoster(Guid id, CancellationToken ct) =>
+        Ok(await _folders.RemovePosterAsync(id, ct));
+
     /// <summary>Üzvlər və qovluğu səbətinə atıb hələ ödəməyənlər.</summary>
     [HttpGet("admin/folders/{id:guid}/members")]
     [Authorize(Roles = AppRoles.Admin)]

@@ -11,6 +11,7 @@ public sealed record FolderDto(
     /// <summary>Cari istifadəçinin girişinin bitmə vaxtı; heç almayıbsa null.</summary>
     DateTime? MyAccessUntil,
     bool HasAccess,
+    string? PosterUrl,
     string? GuideVideoUrl,
     /// <summary>Aşağıdakılar yalnız girişi aktiv olana göndərilir.</summary>
     string? DriveUrl,
@@ -29,9 +30,13 @@ public sealed record AdminFolderDto(
     string? DriveUrl,
     string? ContactPhone,
     string? GuideVideoUrl,
+    string? PosterUrl,
     bool IsPublished,
     int ActiveMembers,
     int InCarts);
+
+/// <summary>Poster yükləmə modeli (ASP.NET tiplərindən asılı deyil).</summary>
+public sealed record FolderPosterUpload(Stream Content, string FileName, long Length);
 
 public sealed class SaveFolderRequest
 {

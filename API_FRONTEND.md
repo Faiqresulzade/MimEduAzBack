@@ -1046,8 +1046,9 @@ Təsdiqsiz müəllimin ödənişli resursu/sınağı üçün `approve` `409` qay
 
 Alış ümumi axınla: `POST /cart/items` `{ "itemType": "Folder", "itemId": "…" }` → `POST /orders/checkout`. Profildə nömrə yoxdursa səbətə əlavə 400 qaytarır. Girişi aktiv olan da ala bilər (müddət uzanır).
 
-- `GET /folders`, `GET /folders/{id}` — publik. `FolderDto`: `id, name, subject, description, contents[], price, durationDays, myAccessUntil, hasAccess, guideVideoUrl, driveUrl, contactPhone, driveEmail`. Son üç sahə yalnız `hasAccess: true` olanda dolur; `driveEmail: null` — müəllim Gmail-ini hələ yazmayıb, sayt Drive düyməsindən əvvəl onu istəyir.
+- `GET /folders`, `GET /folders/{id}` — publik. `FolderDto`: `id, name, subject, description, contents[], price, durationDays, myAccessUntil, hasAccess, posterUrl, guideVideoUrl, driveUrl, contactPhone, driveEmail`. Son üç sahə yalnız `hasAccess: true` olanda dolur; `driveEmail: null` — müəllim Gmail-ini hələ yazmayıb, sayt Drive düyməsindən əvvəl onu istəyir.
 - `GET /folders/mine` 🔒 — aldıqlarım (bitmişlər də).
 - `PUT /folders/{id}/drive-email` 🔒 `{ "email" }` — Drive girişi veriləcək Google hesabı.
 - `GET|POST /admin/folders`, `PUT|DELETE /admin/folders/{id}` 🔒 Admin — üzvü/satışı olan silinmir (409).
+- `POST /admin/folders/{id}/poster` (multipart `file`), `DELETE /admin/folders/{id}/poster` 🔒 Admin.
 - `GET|POST /admin/folders/{id}/members`, `DELETE /admin/folders/{id}/members/{membershipId}` 🔒 Admin — `{ members[], inCarts[] }`; POST `{ "email", "days" }` əl ilə giriş verir və ya uzadır.

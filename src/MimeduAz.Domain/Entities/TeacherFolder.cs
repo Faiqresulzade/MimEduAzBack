@@ -32,6 +32,9 @@ public class TeacherFolder
     /// <summary>Qoşulma qaydasını göstərən video (YouTube). Qovluğun səhifəsində hamıya görünür.</summary>
     public string? GuideVideoUrl { get; set; }
 
+    /// <summary>Ana səhifədəki posterin saxlama yolu. İstəyə bağlıdır.</summary>
+    public string? PosterPath { get; set; }
+
     /// <summary>false — qaralama, saytda görünmür və satılmır.</summary>
     public bool IsPublished { get; set; }
 
