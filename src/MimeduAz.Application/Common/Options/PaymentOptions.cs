@@ -15,7 +15,7 @@ public sealed class PaymentOptions
     /// Hazırkı istifadə şərtlərinin versiyası (dərc tarixi). Qeydiyyatda və ödənişdə
     /// istifadəçinin razılaşdığı versiya kimi saxlanır.
     /// </summary>
-    public string TermsVersion { get; set; } = "2026-11-17";
+    public string TermsVersion { get; set; } = "2026-12-20";
 
     /// <summary>Bu müddətdə ödənilməyən Pending sifariş Cancelled olur (AzeriCard status sorğusu 24 saatla məhduddur).</summary>
     public int PendingExpiryHours { get; set; } = 24;
