@@ -29,6 +29,9 @@ public class TeacherFolder
     /// <summary>Ödəniş edən müəllimin qrupa əlavə olunmaq üçün yazdığı WhatsApp nömrəsi (+994…).</summary>
     public string? ContactPhone { get; set; }
 
+    /// <summary>Qoşulma qaydasını göstərən video (YouTube). Qovluğun səhifəsində hamıya görünür.</summary>
+    public string? GuideVideoUrl { get; set; }
+
     /// <summary>false — qaralama, saytda görünmür və satılmır.</summary>
     public bool IsPublished { get; set; }
 
@@ -47,7 +50,7 @@ public class FolderMembership
     public Guid UserId { get; set; }
     public ApplicationUser? User { get; set; }
 
-    /// <summary>Drive girişi veriləcək Google hesabı. null — hesabın e-poçtu.</summary>
+    /// <summary>Drive girişi veriləcək Google hesabı. null — müəllim hələ yazmayıb.</summary>
     public string? DriveEmail { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

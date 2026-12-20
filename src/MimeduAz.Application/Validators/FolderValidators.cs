@@ -16,6 +16,7 @@ public sealed class SaveFolderRequestValidator : AbstractValidator<SaveFolderReq
         RuleFor(x => x.Price).InclusiveBetween(1m, 500m).WithMessage("Qiymət 1–500 ₼ arasında olmalıdır.");
         RuleFor(x => x.DurationDays).InclusiveBetween(1, 366).WithMessage("Müddət 1–366 gün olmalıdır.");
         RuleFor(x => x.DriveUrl).Must(BeHttps).WithMessage("Drive linki https:// ilə başlamalıdır.").MaximumLength(1000);
+        RuleFor(x => x.GuideVideoUrl).Must(BeHttps).WithMessage("Video linki https:// ilə başlamalıdır.").MaximumLength(1000);
         RuleFor(x => x.ContactPhone)
             .Must(p => string.IsNullOrWhiteSpace(p) || PhoneNumbers.Normalize(p) is not null)
             .WithMessage("WhatsApp nömrəsini düzgün yazın. Məsələn: 050 123 45 67.");

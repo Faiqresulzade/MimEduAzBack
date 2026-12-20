@@ -11,9 +11,11 @@ public sealed record FolderDto(
     /// <summary>Cari istifadəçinin girişinin bitmə vaxtı; heç almayıbsa null.</summary>
     DateTime? MyAccessUntil,
     bool HasAccess,
+    string? GuideVideoUrl,
     /// <summary>Aşağıdakılar yalnız girişi aktiv olana göndərilir.</summary>
     string? DriveUrl,
     string? ContactPhone,
+    /// <summary>null — müəllim Gmail-ini hələ yazmayıb.</summary>
     string? DriveEmail);
 
 public sealed record AdminFolderDto(
@@ -26,6 +28,7 @@ public sealed record AdminFolderDto(
     int DurationDays,
     string? DriveUrl,
     string? ContactPhone,
+    string? GuideVideoUrl,
     bool IsPublished,
     int ActiveMembers,
     int InCarts);
@@ -40,6 +43,7 @@ public sealed class SaveFolderRequest
     public int DurationDays { get; set; } = 30;
     public string? DriveUrl { get; set; }
     public string? ContactPhone { get; set; }
+    public string? GuideVideoUrl { get; set; }
     public bool IsPublished { get; set; }
 }
 
@@ -48,7 +52,7 @@ public sealed record FolderMemberDto(
     Guid UserId,
     string FullName,
     string? Email,
-    string DriveEmail,
+    string? DriveEmail,
     string? Phone,
     DateTime ExpiresAt,
     bool IsActive);

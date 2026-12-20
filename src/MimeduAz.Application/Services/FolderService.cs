@@ -33,11 +33,16 @@ public interface IFolderService
 
 public static class FolderAccess
 {
+    /// <summary>Giriş açılanda müəllimə yazılan mətn.</summary>
+    public static string MemberText(FolderMembership membership) => membership.DriveEmail is null
+        ? "Son addım: qovluğun səhifəsində Gmail hesabınızı yazın. Drive girişi həmin hesaba veriləcək."
+        : "Giriş müddətiniz yeniləndi. Drive linki qovluğun səhifəsindədir.";
+
     /// <summary>
     /// Girişi açır və ya uzadır. Aktiv girişdə günlər qalan müddətin üstünə gəlir.
     /// Yadda saxlamaq çağıranın SaveChanges-indədir.
     /// </summary>
-    public static async Task ExtendFolderAsync(
+    public static async Task<FolderMembership> ExtendFolderAsync(
         this IApplicationDbContext db, Guid folderId, Guid userId, int days, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
@@ -53,6 +58,7 @@ public static class FolderAccess
         membership.ExpiresAt = (membership.ExpiresAt > now ? membership.ExpiresAt : now).AddDays(days);
         membership.ReminderSent = false;
         membership.ExpiryHandled = false;
+        return membership;
     }
 }
 
@@ -123,12 +129,13 @@ public sealed class FolderService : IFolderService
             ?? throw NotFoundException.For("Giriş", id);
 
         var email = request.Email.Trim().ToLowerInvariant();
-        if (!string.Equals(DriveEmailOf(membership), email, StringComparison.OrdinalIgnoreCase))
+        if (membership.DriveEmail != email)
         {
+            var first = membership.DriveEmail is null;
             membership.DriveEmail = email;
             await _db.SaveChangesAsync(ct);
             await _emails.NotifyAdminsAsync(
-                "Qovluq üçün Google hesabı dəyişdi",
+                first ? "Drive girişi verin" : "Müəllim Gmail-ini dəyişdi — Drive-ı yeniləyin",
                 $"{membership.User!.FullName} — «{membership.Folder!.Name}»: {email}",
                 "/admin/qovluqlar", ct);
         }
@@ -215,7 +222,7 @@ public sealed class FolderService : IFolderService
 
         return new FolderMembersDto(
             members.Select(m => new FolderMemberDto(
-                m.Id, m.UserId, m.User!.FullName, m.User.Email, DriveEmailOf(m), m.User.PhoneNumber,
+                m.Id, m.UserId, m.User!.FullName, m.User.Email, m.DriveEmail, m.User.PhoneNumber,
                 m.ExpiresAt, m.ExpiresAt > now)).ToList(),
             inCarts);
     }
@@ -228,7 +235,7 @@ public sealed class FolderService : IFolderService
                    ?? throw new NotFoundException(
                        "Bu e-poçtla saytda hesab yoxdur. Müəllim əvvəlcə mimedu.az-da qeydiyyatdan keçməlidir.");
 
-        await _db.ExtendFolderAsync(id, user.Id, request.Days, ct);
+        var membership = await _db.ExtendFolderAsync(id, user.Id, request.Days, ct);
 
         // Səbətdə qalsa, müəllim artıq açılmış girişə görə təkrar ödəyə bilərdi.
         _db.CartItems.RemoveRange(await _db.CartItems
@@ -236,7 +243,7 @@ public sealed class FolderService : IFolderService
             .ToListAsync(ct));
         _db.AddNotification(
             user.Id, NotificationKinds.Folder, $"«{folder.Name}» sizin üçün açıldı",
-            $"Giriş {request.Days} gün aktivdir. Drive linki və qrupa əlavə olunmaq üçün düymə qovluğun səhifəsindədir.", $"/qovluqlar/{id}");
+            FolderAccess.MemberText(membership), $"/qovluqlar/{id}");
         await _db.SaveChangesAsync(ct);
         _logger.LogInformation("Admin qovluğa giriş verdi. Qovluq: {FolderId}, İstifadəçi: {UserId}", id, user.Id);
     }
@@ -307,6 +314,7 @@ public sealed class FolderService : IFolderService
         folder.DurationDays = request.DurationDays;
         folder.DriveUrl = Clean(request.DriveUrl);
         folder.ContactPhone = PhoneNumbers.Normalize(request.ContactPhone);
+        folder.GuideVideoUrl = Clean(request.GuideVideoUrl);
         folder.IsPublished = request.IsPublished;
     }
 
@@ -331,10 +339,10 @@ public sealed class FolderService : IFolderService
             var hasAccess = membership is not null && membership.ExpiresAt > now;
             return new FolderDto(
                 f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays,
-                membership?.ExpiresAt, hasAccess,
+                membership?.ExpiresAt, hasAccess, f.GuideVideoUrl,
                 hasAccess ? f.DriveUrl : null,
                 hasAccess ? f.ContactPhone : null,
-                hasAccess ? DriveEmailOf(membership!) : null);
+                hasAccess ? membership!.DriveEmail : null);
         }).ToList();
     }
 
@@ -342,7 +350,7 @@ public sealed class FolderService : IFolderService
     {
         var now = DateTime.UtcNow;
         return new AdminFolderDto(
-            f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays, f.DriveUrl, f.ContactPhone,
+            f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays, f.DriveUrl, f.ContactPhone, f.GuideVideoUrl,
             f.IsPublished,
             await _db.FolderMemberships.CountAsync(m => m.FolderId == f.Id && m.ExpiresAt > now, ct),
             await _db.CartItems.CountAsync(i => i.ItemType == CatalogItemType.Folder && i.ItemId == f.Id, ct));

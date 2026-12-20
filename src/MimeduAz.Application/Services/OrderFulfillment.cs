@@ -112,10 +112,10 @@ public sealed class OrderFulfillment
                 continue;
             }
 
-            await _db.ExtendFolderAsync(folder.Id, userId, folder.DurationDays, ct);
+            var membership = await _db.ExtendFolderAsync(folder.Id, userId, folder.DurationDays, ct);
             _db.AddNotification(
                 userId, NotificationKinds.Folder, $"«{folder.Name}» açıldı",
-                "Drive linki və qrupa əlavə olunmaq üçün düymə qovluğun səhifəsindədir.", $"/qovluqlar/{folder.Id}");
+                FolderAccess.MemberText(membership), $"/qovluqlar/{folder.Id}");
 
             var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.FullName).FirstOrDefaultAsync(ct);
             var adminIds = await _db.UserRoles
@@ -125,8 +125,11 @@ public sealed class OrderFulfillment
             foreach (var adminId in adminIds)
             {
                 _db.AddNotification(
-                    adminId, NotificationKinds.Admin, "Qovluğa yeni ödəniş — Drive girişi verin",
-                    $"{name} — «{folder.Name}», {folder.DurationDays} gün.", "/admin/qovluqlar");
+                    adminId, NotificationKinds.Admin, "Qovluğa yeni ödəniş",
+                    $"{name} — «{folder.Name}», {folder.DurationDays} gün. "
+                    + (membership.DriveEmail is null
+                        ? "Gmail-ini yazanda ayrıca bildiriş gələcək."
+                        : $"Drive-da girişini yoxlayın: {membership.DriveEmail}"), "/admin/qovluqlar");
             }
         }
     }
