@@ -1,3 +1,5 @@
+using MimeduAz.Domain.Enums;
+
 namespace MimeduAz.Contracts.Folders;
 
 public sealed record FolderDto(
@@ -17,7 +19,12 @@ public sealed record FolderDto(
     string? DriveUrl,
     string? ContactPhone,
     /// <summary>null — müəllim Gmail-ini hələ yazmayıb.</summary>
-    string? DriveEmail);
+    string? DriveEmail,
+    /// <summary>Qoşula bilərmi (diplom, video zəng və fənn). null — daxil olmayıb.</summary>
+    FolderEligibility? Eligibility,
+    string? RejectionReason,
+    /// <summary>Təsdiqlənmiş fənləri.</summary>
+    IReadOnlyList<string> MySubjects);
 
 public sealed record AdminFolderDto(
     Guid Id,
@@ -60,10 +67,13 @@ public sealed record FolderMemberDto(
     string? DriveEmail,
     string? Phone,
     DateTime ExpiresAt,
-    bool IsActive);
+    bool IsActive,
+    /// <summary>Ok deyilsə, müddəti bitməsə də giriş bağlıdır.</summary>
+    FolderEligibility Eligibility);
 
 public sealed record FolderCartInterestDto(
-    Guid UserId, string FullName, string? Email, string? Phone, DateTime AddedAt);
+    Guid UserId, string FullName, string? Email, string? Phone, DateTime AddedAt,
+    FolderEligibility Eligibility);
 
 public sealed record FolderMembersDto(
     IReadOnlyList<FolderMemberDto> Members,

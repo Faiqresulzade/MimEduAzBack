@@ -12,6 +12,7 @@ public sealed class TeacherVerificationConfiguration : IEntityTypeConfiguration<
         builder.HasKey(v => v.Id);
         builder.Property(v => v.FullName).IsRequired().HasMaxLength(150);
         builder.Property(v => v.Subject).IsRequired().HasMaxLength(100);
+        builder.Property(v => v.ExtraSubjects).HasMaxLength(500);
         builder.Property(v => v.School).HasMaxLength(200);
         builder.Property(v => v.Note).HasMaxLength(300);
         builder.Property(v => v.DocumentType).IsRequired().HasConversion<string>().HasMaxLength(20);

@@ -1513,6 +1513,10 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("ExtraSubjects")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("FilePath")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1546,6 +1550,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("VideoCheckedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 

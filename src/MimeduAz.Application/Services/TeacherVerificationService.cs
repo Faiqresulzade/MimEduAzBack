@@ -19,6 +19,9 @@ public interface ITeacherVerificationService
     Task<IReadOnlyList<AdminTeacherVerificationDto>> GetAllAsync(CancellationToken ct);
     Task<StoredFile> GetDocumentAsync(Guid id, CancellationToken ct);
     Task<AdminTeacherVerificationDto> ApproveAsync(Guid id, CancellationToken ct);
+    Task<AdminTeacherVerificationDto> UpdateSubjectsAsync(
+        Guid id, UpdateVerificationSubjectsRequest request, CancellationToken ct);
+    Task<AdminTeacherVerificationDto> SetVideoCheckAsync(Guid id, bool done, CancellationToken ct);
 
     /// <summary>Müraciəti rədd edir; artıq təsdiqlənibsə təsdiqi ləğv edir.</summary>
     Task<AdminTeacherVerificationDto> RejectAsync(Guid id, string? reason, CancellationToken ct);
@@ -76,6 +79,12 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
             throw new ConflictException("Sənədiniz artıq yoxlanılır. Nəticəni gözləyin.");
         }
 
+        // Video zəng üçün müəllimlə əlaqə saxlanılır.
+        if (!await _db.Users.AnyAsync(u => u.Id == userId && u.PhoneNumber != null && u.PhoneNumber != "", ct))
+        {
+            throw new BadRequestException("Sizinlə əlaqə saxlamaq üçün əvvəlcə nömrənizi yazın.");
+        }
+
         var extension = await DetectExtensionAsync(file, ct);
 
         // Ad saxlanmır: istifadəçinin fayl adında şəxsi məlumat ola bilər.
@@ -85,6 +94,8 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
         var item = existing ?? new TeacherVerification { UserId = userId };
         item.FullName = request.FullName.Trim();
         item.Subject = request.Subject.Trim();
+        item.ExtraSubjects = null;
+        item.VideoCheckedAt = null;
         item.School = Clean(request.School);
         item.Note = Clean(request.Note);
         item.DocumentType = request.DocumentType;
@@ -170,13 +181,101 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
         item.User!.TeacherVerifiedAt = item.DecidedAt;
         _db.AddNotification(
             item.UserId, NotificationKinds.Verification, "Müəllim təsdiqiniz tamamlandı",
-            "Adınızın yanında «Təsdiqlənmiş müəllim» nişanı görünür və ödənişli material sata bilərsiniz.",
+            "Adınızın yanında «Təsdiqlənmiş müəllim» nişanı görünür və ödənişli material sata bilərsiniz. " + FolderText(item),
             "/panel/tesdiq");
         await _db.SaveChangesAsync(ct);
 
         await DeleteDocumentAsync(item, ct);
         _notifications.NotifyTeacherOfVerification(item);
         return ToAdminDto(item);
+    }
+
+    private static string FolderText(TeacherVerification item)
+    {
+        var subjects = string.Join(", ", FolderTeacherRules.SubjectsOf(item));
+        return item.VideoCheckedAt is null
+            ? "Müəllim qovluğuna qoşulmaq üçün sizinlə qısa video zəng də edəcəyik."
+            : $"{subjects} üzrə müəllim qovluğuna qoşula bilərsiniz.";
+    }
+
+    public async Task<AdminTeacherVerificationDto> SetVideoCheckAsync(Guid id, bool done, CancellationToken ct)
+    {
+        var item = await LoadAsync(id, ct);
+        if (item.Status == TeacherVerificationStatus.Rejected)
+        {
+            throw new ConflictException("Müraciət rədd edilib.");
+        }
+
+        if (done == item.VideoCheckedAt is not null)
+        {
+            return ToAdminDto(item);
+        }
+
+        item.VideoCheckedAt = done ? DateTime.UtcNow : null;
+        if (done && item.Status == TeacherVerificationStatus.Approved)
+        {
+            _db.AddNotification(
+                item.UserId, NotificationKinds.Verification, "Müəllim qovluğu sizin üçün açıqdır",
+                FolderText(item), "/qovluqlar");
+        }
+
+        await _db.SaveChangesAsync(ct);
+        _logger.LogInformation("Video zəng qeydi: {Done}. Müraciət: {Id}, Admin: {AdminId}", done, id, _currentUser.UserId);
+        if (!done)
+        {
+            await NotifyOpenFoldersAsync(item, ct);
+        }
+
+        return ToAdminDto(item);
+    }
+
+    public async Task<AdminTeacherVerificationDto> UpdateSubjectsAsync(
+        Guid id, UpdateVerificationSubjectsRequest request, CancellationToken ct)
+    {
+        var item = await LoadAsync(id, ct);
+        if (item.Status == TeacherVerificationStatus.Rejected)
+        {
+            throw new ConflictException("Müraciət rədd edilib.");
+        }
+
+        var before = FolderTeacherRules.SubjectsOf(item);
+        var joined = string.Join('\n', request.ExtraSubjects
+            .Select(s => s.Replace('\n', ' ').Trim())
+            .Where(s => s.Length > 0 && !s.Equals(item.Subject.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+        if (joined.Length > 500)
+        {
+            throw new ValidationFailedException("extraSubjects", "Fənlər çox uzundur.");
+        }
+
+        item.ExtraSubjects = joined.Length == 0 ? null : joined;
+        var added = FolderTeacherRules.SubjectsOf(item).Except(before, StringComparer.OrdinalIgnoreCase).ToList();
+        if (added.Count > 0 && item.Status == TeacherVerificationStatus.Approved)
+        {
+            _db.AddNotification(
+                item.UserId, NotificationKinds.Verification, "Təsdiqlənmiş fənniniz əlavə olundu",
+                FolderText(item), "/qovluqlar");
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return ToAdminDto(item);
+    }
+
+    /// <summary>Saytda giriş dərhal bağlanır, Drive-dan isə admin əl ilə çıxarmalıdır.</summary>
+    private async Task NotifyOpenFoldersAsync(TeacherVerification item, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var open = await _db.FolderMemberships
+            .Where(m => m.UserId == item.UserId && m.ExpiresAt > now)
+            .Select(m => new { m.Folder!.Name, m.DriveEmail })
+            .ToListAsync(ct);
+        foreach (var m in open)
+        {
+            await _notifications.NotifyAdminsAsync(
+                "Təsdiq ləğv olundu — Drive-dan çıxarın",
+                $"{item.FullName} ({m.DriveEmail ?? item.User!.Email}) — «{m.Name}». Saytda girişi bağlandı.",
+                "/admin/qovluqlar", ct);
+        }
     }
 
     public async Task<AdminTeacherVerificationDto> RejectAsync(Guid id, string? reason, CancellationToken ct)
@@ -201,12 +300,14 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
         item.Status = TeacherVerificationStatus.Rejected;
         item.RejectionReason = cleaned;
         item.DecidedAt = DateTime.UtcNow;
+        item.VideoCheckedAt = null;
         item.User!.TeacherVerifiedAt = null;
         _db.AddNotification(
             item.UserId, NotificationKinds.Verification, "Müəllim təsdiqi: düzəliş lazımdır",
             $"Səbəb: {cleaned} Sənədi yenidən göndərə bilərsiniz.", "/panel/tesdiq");
         await _db.SaveChangesAsync(ct);
 
+        await NotifyOpenFoldersAsync(item, ct);
         await DeleteDocumentAsync(item, ct);
         _notifications.NotifyTeacherOfVerification(item);
         return ToAdminDto(item);
@@ -297,12 +398,12 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
 
     private static TeacherVerificationDto ToDto(TeacherVerification v) => new(
         v.Id, v.FullName, v.Subject, v.School, v.Note, v.DocumentType, v.Status, v.RejectionReason,
-        v.CreatedAt, v.DecidedAt);
+        v.CreatedAt, v.DecidedAt, FolderTeacherRules.SubjectsOf(v), v.VideoCheckedAt);
 
     private static AdminTeacherVerificationDto ToAdminDto(TeacherVerification v) => new(
-        v.Id, v.UserId, v.User?.FullName ?? string.Empty, v.User?.Email ?? string.Empty, v.FullName, v.Subject,
+        v.Id, v.UserId, v.User?.FullName ?? string.Empty, v.User?.Email ?? string.Empty, v.User?.PhoneNumber, v.FullName, v.Subject,
         v.School, v.Note, v.DocumentType, v.Status, v.RejectionReason, v.FilePath is not null,
-        v.CreatedAt, v.DecidedAt);
+        v.CreatedAt, v.DecidedAt, FolderTeacherRules.SubjectsOf(v), v.VideoCheckedAt);
 }
 
 public static class TeacherVerificationRules

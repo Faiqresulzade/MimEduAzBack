@@ -67,6 +67,20 @@ public sealed class TeacherVerificationController : ControllerBase
     public async Task<ActionResult<AdminTeacherVerificationDto>> Approve(Guid id, CancellationToken ct) =>
         Ok(await _service.ApproveAsync(id, ct));
 
+    /// <summary>Əlavə fənlər: diplomda ikinci ixtisas varsa, həmin fənnin qovluğu da açılsın.</summary>
+    [HttpPut("admin/verifications/{id:guid}/subjects")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<AdminTeacherVerificationDto>> UpdateSubjects(
+        Guid id, UpdateVerificationSubjectsRequest request, CancellationToken ct) =>
+        Ok(await _service.UpdateSubjectsAsync(id, request, ct));
+
+    /// <summary>Video zəng qeydi: onsuz müəllim qovluğu açılmır.</summary>
+    [HttpPut("admin/verifications/{id:guid}/video-check")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<AdminTeacherVerificationDto>> VideoCheck(
+        Guid id, VideoCheckRequest request, CancellationToken ct) =>
+        Ok(await _service.SetVideoCheckAsync(id, request.Done, ct));
+
     /// <summary>Rədd edir (səbəb məcburidir) və ya əvvəl verilmiş təsdiqi ləğv edir.</summary>
     [HttpPost("admin/verifications/{id:guid}/reject")]
     [Authorize(Roles = AppRoles.Admin)]

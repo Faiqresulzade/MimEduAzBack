@@ -119,11 +119,11 @@ public sealed class UserNotificationService : IUserNotificationService
             throw new ConflictException("Sorğu son 24 saatda göndərilib. Sabah yenidən xatırlada bilərsiniz.");
         }
 
-        const string title = "Ödənişli materialınız üçün təsdiq lazımdır";
+        const string title = "Müəllim təsdiqi lazımdır";
         const string body =
-            "Materialınızı satışa çıxarmaq üçün bir dəfə müəllim təsdiqindən keçin: diplomun şəkli kifayətdir, "
-            + "2–3 dəqiqə çəkir. Sənədi yalnız administrator görür və yoxlamadan sonra silinir. Təsdiqdən sonra "
-            + "materialınıza baxılacaq, onu yenidən yükləmək lazım deyil.";
+            "Ödənişli material satmaq və müəllim qovluğuna qoşulmaq üçün bir dəfə müəllim təsdiqindən keçin: diplomun "
+            + "şəklini göndərin, 2–3 dəqiqə çəkir. Sənədi yalnız administrator görür və yoxlamadan sonra silinir. "
+            + "Yüklədiyiniz materialı yenidən göndərmək lazım deyil.";
         _db.AddNotification(userId, NotificationKinds.VerificationRequest, title, body, "/panel/tesdiq");
         await _db.SaveChangesAsync(ct);
         _emails.EmailUser(user, title, body, "/panel/tesdiq");

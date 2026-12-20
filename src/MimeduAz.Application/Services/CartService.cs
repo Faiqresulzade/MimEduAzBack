@@ -208,11 +208,12 @@ public sealed class CartService : ICartService
     /// <summary>Aktiv girişi olan da ala bilər — müddət uzanır.</summary>
     private async Task<decimal> ResolveFolderPriceAsync(Guid folderId, Guid userId, CancellationToken ct)
     {
-        var price = await _db.TeacherFolders
-            .Where(f => f.Id == folderId && f.IsPublished)
-            .Select(f => (decimal?)f.Price)
-            .FirstOrDefaultAsync(ct)
+        var folder = await _db.TeacherFolders
+            .AsNoTracking()
+            .FirstOrDefaultAsync(f => f.Id == folderId && f.IsPublished, ct)
             ?? throw NotFoundException.For("Qovluq", folderId);
+
+        await _db.EnsureFolderTeacherAsync(userId, folder.Subject, ct);
 
         // Drive girişi və qrup üçün müəllimlə əlaqə saxlanılır.
         if (!await _db.Users.AnyAsync(u => u.Id == userId && u.PhoneNumber != null && u.PhoneNumber != "", ct))
@@ -220,7 +221,7 @@ public sealed class CartService : ICartService
             throw new BadRequestException("Qovluğa qoşulmaq üçün əlaqə nömrənizi yazın.");
         }
 
-        return price;
+        return folder.Price;
     }
 
     private async Task<CartDto> ToDtoAsync(Cart cart, CancellationToken ct)

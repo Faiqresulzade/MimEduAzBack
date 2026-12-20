@@ -215,6 +215,7 @@ public sealed partial class FolderLibraryService : IFolderLibraryService
             var active = await _db.FolderMemberships.AnyAsync(
                 m => m.FolderId == folderId && m.UserId == userId && m.ExpiresAt > now, ct);
             if (!active) throw new ForbiddenException("Bu qovluğa girişiniz yoxdur və ya müddəti bitib.");
+            await _db.EnsureFolderTeacherAsync(userId, folder.Subject, ct);
         }
 
         if (!_drive.IsConfigured) return null;

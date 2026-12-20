@@ -17,6 +17,12 @@ public class TeacherVerification
     public string FullName { get; set; } = string.Empty;
     public string Subject { get; set; } = string.Empty;
 
+    /// <summary>Adminin əlavə etdiyi digər təsdiqlənmiş fənlər (ikili ixtisas), hər sətirdə biri.</summary>
+    public string? ExtraSubjects { get; set; }
+
+    /// <summary>Video zəngdə yoxlanılıb. null — hələ yox; müəllim qovluğu onsuz açılmır.</summary>
+    public DateTime? VideoCheckedAt { get; set; }
+
     /// <summary>İşlədiyi məktəb. null — hələ işləmir.</summary>
     public string? School { get; set; }
 

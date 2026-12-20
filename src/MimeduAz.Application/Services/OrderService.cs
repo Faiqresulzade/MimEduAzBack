@@ -143,6 +143,9 @@ public sealed class OrderService : IOrderService
                     throw new BadRequestException("Səbətdəki qovluq hazırda satışda deyil. Onu səbətdən silin.");
                 }
 
+                // Səbətə atandan sonra təsdiq ləğv oluna bilər — ödənişdən əvvəl yenidən yoxlanılır.
+                await _db.EnsureFolderTeacherAsync(userId, folder.Subject, ct);
+
                 order.Items.Add(new OrderItem
                 {
                     OrderId = order.Id,

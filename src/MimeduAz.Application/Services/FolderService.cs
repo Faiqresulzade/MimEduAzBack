@@ -138,6 +138,7 @@ public sealed class FolderService : IFolderService
             .Include(m => m.Folder)
             .FirstOrDefaultAsync(m => m.FolderId == id && m.UserId == userId && m.ExpiresAt > DateTime.UtcNow, ct)
             ?? throw NotFoundException.For("Giriş", id);
+        await _db.EnsureFolderTeacherAsync(userId, membership.Folder!.Subject, ct);
 
         var email = request.Email.Trim().ToLowerInvariant();
         if (membership.DriveEmail != email)
@@ -281,15 +282,19 @@ public sealed class FolderService : IFolderService
             .AsNoTracking()
             .Where(i => i.ItemType == CatalogItemType.Folder && i.ItemId == id && i.Cart!.User != null)
             .OrderByDescending(i => i.AddedAt)
-            .Select(i => new FolderCartInterestDto(
-                i.Cart!.User!.Id, i.Cart.User.FullName, i.Cart.User.Email, i.Cart.User.PhoneNumber, i.AddedAt))
+            .Select(i => new { i.Cart!.User!.Id, i.Cart.User.FullName, i.Cart.User.Email, i.Cart.User.PhoneNumber, i.AddedAt })
             .ToListAsync(ct);
+
+        var folder = await LoadAsync(id, ct);
+        var teachers = await _db.LoadFolderTeachersAsync(
+            members.Select(m => m.UserId).Concat(inCarts.Select(i => i.Id)).ToList(), ct);
 
         return new FolderMembersDto(
             members.Select(m => new FolderMemberDto(
                 m.Id, m.UserId, m.User!.FullName, m.User.Email, m.DriveEmail, m.User.PhoneNumber,
-                m.ExpiresAt, m.ExpiresAt > now)).ToList(),
-            inCarts);
+                m.ExpiresAt, m.ExpiresAt > now, teachers[m.UserId].For(folder.Subject))).ToList(),
+            inCarts.Select(i => new FolderCartInterestDto(
+                i.Id, i.FullName, i.Email, i.PhoneNumber, i.AddedAt, teachers[i.Id].For(folder.Subject))).ToList());
     }
 
     public async Task GrantAsync(Guid id, GrantFolderRequest request, CancellationToken ct)
@@ -299,6 +304,22 @@ public sealed class FolderService : IFolderService
         var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.NormalizedEmail == email, ct)
                    ?? throw new NotFoundException(
                        "Bu e-poçtla saytda hesab yoxdur. Müəllim əvvəlcə mimedu.az-da qeydiyyatdan keçməlidir.");
+
+        // Əl ilə giriş də yalnız yoxlanılmış müvafiq fənn müəlliminə verilir.
+        var teacher = await _db.LoadFolderTeacherAsync(user.Id, ct);
+        var problem = teacher.For(folder.Subject) switch
+        {
+            FolderEligibility.Ok => null,
+            FolderEligibility.Pending => "Bu müəllimin diplomuna hələ baxılmayıb: «Müəllim təsdiqi» bölməsi.",
+            FolderEligibility.VideoCallNeeded => "Bu müəllimlə video zəng qeyd olunmayıb: «Müəllim təsdiqi» bölməsi.",
+            FolderEligibility.WrongSubject =>
+                $"Bu müəllimin təsdiqlənmiş fənni: {string.Join(", ", teacher.Subjects)}. Qovluq isə {folder.Subject} fənnindəndir.",
+            _ => "Bu müəllim təsdiqlənməyib. Saytda «Müəllim təsdiqi» bölməsindən diplomunu göndərməlidir."
+        };
+        if (problem is not null)
+        {
+            throw new ConflictException(problem);
+        }
 
         var membership = await _db.ExtendFolderAsync(id, user.Id, request.Days, ct);
 
@@ -401,17 +422,26 @@ public sealed class FolderService : IFolderService
                 .Where(m => m.UserId == userId && ids.Contains(m.FolderId))
                 .ToDictionaryAsync(m => m.FolderId, ct)
             : new Dictionary<Guid, FolderMembership>();
+        var teacher = _currentUser.UserId is { } id ? await _db.LoadFolderTeacherAsync(id, ct) : null;
+        var rejection = teacher?.Status == TeacherVerificationStatus.Rejected
+            ? await _db.TeacherVerifications
+                .Where(v => v.UserId == _currentUser.UserId)
+                .Select(v => v.RejectionReason)
+                .FirstOrDefaultAsync(ct)
+            : null;
 
         return folders.Select(f =>
         {
             var membership = mine.GetValueOrDefault(f.Id);
-            var hasAccess = membership is not null && membership.ExpiresAt > now;
+            var eligibility = teacher?.For(f.Subject);
+            var hasAccess = membership is not null && membership.ExpiresAt > now && eligibility == FolderEligibility.Ok;
             return new FolderDto(
                 f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays,
                 membership?.ExpiresAt, hasAccess, PosterUrl(f), f.GuideVideoUrl,
                 hasAccess ? f.DriveUrl : null,
                 hasAccess ? f.ContactPhone : null,
-                hasAccess ? membership!.DriveEmail : null);
+                hasAccess ? membership!.DriveEmail : null,
+                eligibility, rejection, teacher?.Subjects ?? Array.Empty<string>());
         }).ToList();
     }
 
