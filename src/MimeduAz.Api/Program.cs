@@ -176,7 +176,7 @@ if (!app.Environment.IsDevelopment())
 var buildId = (Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT") ?? "local") is var c && c.Length > 7 ? c[..7] : "local";
 app.Use((context, next) =>
 {
-    context.Response.Headers["X-Build"] = buildId + ";" + MimeduAz.Infrastructure.Images.PosterBackfillWorker.Status;
+    context.Response.Headers["X-Build"] = buildId;
     return next();
 });
 
