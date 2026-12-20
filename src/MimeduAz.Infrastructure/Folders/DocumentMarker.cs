@@ -10,6 +10,7 @@ using PdfSharp.Drawing;
 using PdfSharp.Fonts;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
+using A = DocumentFormat.OpenXml.Drawing;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 
 namespace MimeduAz.Infrastructure.Folders;
@@ -19,7 +20,7 @@ namespace MimeduAz.Infrastructure.Folders;
 /// 1) faylın xassələrində tam iz (MimeduTrace) — kod + istifadəçi Id-si;
 /// 2) PDF: hər səhifənin altında kiçik boz kod + görünməz mətn; Word: mətnin bir neçə yerində
 ///    görünməz (sıfır enli) simvollarla yazılmış kod — mətni başqa fayla köçürsələr də gedir;
-/// 3) Word: sonda gizli (vanish) mətn.
+/// 3) Word: sonda gizli (vanish) mətn. PowerPoint: slaydların mətnində görünməz kod.
 /// </summary>
 public sealed partial class DocumentMarker : IDocumentMarker
 {
@@ -118,6 +119,7 @@ public sealed partial class DocumentMarker : IDocumentMarker
                 using (var doc = PresentationDocument.Open(ms, true))
                 {
                     SetProperty(doc.CustomFilePropertiesPart ?? doc.AddCustomFilePropertiesPart(), mark.Payload);
+                    MarkSlidesText(doc, mark);
                 }
                 break;
             default:
@@ -175,6 +177,21 @@ public sealed partial class DocumentMarker : IDocumentMarker
         doc.MainDocumentPart!.Document.Save();
     }
 
+    /// <summary>PowerPoint: slaydların mətninə görünməz kod (hər slaydda bir yerə, 12 slayda qədər).</summary>
+    private static void MarkSlidesText(PresentationDocument doc, TraceMark mark)
+    {
+        var zw = Encode(mark.Code);
+        var slides = doc.PresentationPart?.SlideParts.ToList() ?? new List<SlidePart>();
+        foreach (var slide in slides.Take(12))
+        {
+            var text = slide.Slide?.Descendants<A.Text>().FirstOrDefault(t => t.Text.Contains(' '));
+            if (text is null) continue;
+            var at = text.Text.IndexOf(' ');
+            text.Text = text.Text.Insert(at + 1, zw);
+            slide.Slide!.Save();
+        }
+    }
+
     // ---------------- Oxuma ----------------
 
     public IReadOnlyList<FoundTrace> Read(byte[] content, string fileName)
@@ -210,6 +227,10 @@ public sealed partial class DocumentMarker : IDocumentMarker
             {
                 using var doc = PresentationDocument.Open(ms, false);
                 ReadProperty(found, doc.CustomFilePropertiesPart);
+                var text = string.Concat(doc.PresentationPart?.SlideParts
+                    .SelectMany(sp => sp.Slide?.Descendants<A.Text>().Select(t => t.Text) ?? Array.Empty<string>())
+                    ?? Array.Empty<string>());
+                found.AddRange(ReadText(text).Select(f => f with { Where = "slaydların mətni" }));
             }
             else
             {

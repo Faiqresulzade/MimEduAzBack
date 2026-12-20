@@ -21,7 +21,7 @@ sayt onu güzgü kimi göstərir (köçürmə yoxdur). Migration yoxdur.
   Şrift: daxil edilmiş NotoSans (PDFsharp `IFontResolver`).
 - docx: xüsusi xassə `MimeduTrace`; mətnin 8 yerinə sıfır enli simvollarla kod (U+2060 U+200D, 40 bit U+200B/U+200C,
   U+2060) — mətni kopyalayıb başqa fayla atsalar da qalır; sonda gizli (vanish) mətn.
-- xlsx/pptx: yalnız xassə.
+- pptx: xassə + hər slaydın (12-yə qədər) mətnində sıfır enli kod. xlsx: yalnız xassə. Köhnə .ppt/.doc saytdan verilmir.
 
 ## Endpoint-lər
 - `GET /api/v1/folders/{id}/library?parent=` → `FolderLibraryDto` (`Available=false` + mesaj: qoşulmayıb / Drive oxunmadı)
