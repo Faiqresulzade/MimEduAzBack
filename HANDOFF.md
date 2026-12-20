@@ -299,3 +299,16 @@ git clone https://github.com/Faiqresulzade/MimEduAzMobile.git && cd MimEduAzMobi
 ```
 
 Üç qovluq yan-yana olmalıdır (skriptlər `../MimEduAzWeb` kimi nisbi yollar işlədir).
+
+## 9. 18–20 dekabr 2026 dəyişiklikləri
+
+Backend:
+- **Təlim arxivi** (`TrainingArchive` migration): `POST/DELETE /trainings/{id}/archive`; qeydiyyatlar: `GET /trainings/{id}/enrollments`, `DELETE /trainings/{id}/enrollments/{enrollmentId}` (Admin).
+- **Resurs silmə**: `DELETE /resources/{id}` — müəllif və ya Admin. Satışı/imtahan nəticəsi varsa `ResourceStatus.Removed` olur (kataloqdan çıxır, alanlarda qalır), yoxdursa tam silinir. Migration yoxdur (status mətn kimi saxlanılır).
+- **Təlim tarixləri** (`TrainingDates` migration): `StartDate`, `EndDate` (`date`, null ola bilər).
+- `GET /stats` → `trainingCount` arxivdəkiləri saymır.
+
+Sayt:
+- Əsas rəng posterdəki və loqodakı göydür: `#014572` (`tailwind.config.js`). Ad "mimedu.az"; hüquqi səhifələrdə və ödənişdə `MERCHANT_NAME` = "MIMEDU.AZ" qalır (bank sənədləri).
+- Ana səhifə: `PosterCarousel` (aktiv, bitməmiş, posteri olan ən yeni 5 təlim; 4 saniyə), `Testimonials` (`src/data/testimonials.ts`), `InstagramBand`; `WhatsAppButton` yalnız açıq səhifələrdə. Keçidlər: `src/data/social.ts`.
+- Poster yüklənəndə brauzerdə kiçildilir (`src/lib/posterImage.ts`, maks. 1500 px, WEBP/JPEG).

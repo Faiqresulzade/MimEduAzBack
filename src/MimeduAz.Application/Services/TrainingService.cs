@@ -175,6 +175,8 @@ public sealed class TrainingService : ITrainingService
             MetaLabel = request.MetaLabel.Trim(),
             // Yer limiti yalnız canlı təlimlərdə mənalıdır; onlayn/video limitsizdir.
             SeatLimit = request.Format == TrainingFormat.Live ? request.SeatLimit : null,
+            StartDate = request.StartDate,
+            EndDate = request.EndDate,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -246,6 +248,8 @@ public sealed class TrainingService : ITrainingService
         training.DurationHours = request.DurationHours;
         training.MetaLabel = request.MetaLabel.Trim();
         training.SeatLimit = request.Format == TrainingFormat.Live ? request.SeatLimit : null;
+        training.StartDate = request.StartDate;
+        training.EndDate = request.EndDate;
 
         if (request.Syllabus is not null)
         {

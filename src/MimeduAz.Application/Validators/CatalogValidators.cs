@@ -57,6 +57,11 @@ public sealed class CreateTrainingRequestValidator : AbstractValidator<CreateTra
             .NotNull().When(x => x.Format == TrainingFormat.Live)
             .WithMessage("Canlı təlim üçün yer limiti göstərilməlidir.");
 
+        RuleFor(x => x.EndDate)
+            .Must((x, end) => x.StartDate.HasValue && end >= x.StartDate)
+            .When(x => x.EndDate.HasValue)
+            .WithMessage("Bitmə tarixi başlama tarixindən əvvəl ola bilməz.");
+
         RuleForEach(x => x.Lessons).SetValidator(new CreateTrainingLessonRequestValidator());
     }
 }
@@ -235,5 +240,10 @@ public sealed class UpdateTrainingRequestValidator : AbstractValidator<UpdateTra
         RuleFor(x => x.SeatLimit)
             .NotNull().When(x => x.Format == TrainingFormat.Live)
             .WithMessage("Canlı təlim üçün yer limiti göstərilməlidir.");
+
+        RuleFor(x => x.EndDate)
+            .Must((x, end) => x.StartDate.HasValue && end >= x.StartDate)
+            .When(x => x.EndDate.HasValue)
+            .WithMessage("Bitmə tarixi başlama tarixindən əvvəl ola bilməz.");
     }
 }

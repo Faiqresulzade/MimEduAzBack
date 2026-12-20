@@ -313,6 +313,8 @@ Publik. Bütün təlimlər.
   format: "Live" | "Online" | "Video",
   description, price, durationHours,
   metaLabel: string,          // "2 gün · 8 saat"
+  isArchived: boolean,        // arxivdədirsə kataloqda göstərilmir
+  startDate: string | null, endDate: string | null,  // "2026-12-22" — təlimin günləri
   seatLimit: number | null,   // yalnız Live-da rəqəm, digərlərində null (limitsiz)
   seatsTaken: number,
   seatsLeft: number | null,   // seatLimit null-dursa bu da null
@@ -331,6 +333,7 @@ düyməsini göstərmək üçün).
 {
   name, format: "Live"|"Online"|"Video", description,
   price: number, durationHours: number, metaLabel: string,
+  startDate?: string | null, endDate?: string | null,   // yyyy-MM-dd; PUT-da göndərilməsə silinir
   seatLimit: number | null,   // Live üçün məcburidir
   syllabus: string[]
 }
@@ -344,6 +347,7 @@ Təlimin əsas məlumatlarını yeniləyir. Dərslər bura daxil deyil — onlar
 {
   name, format: "Live"|"Online"|"Video", description,
   price: number, durationHours: number, metaLabel: string,
+  startDate?: string | null, endDate?: string | null,   // yyyy-MM-dd; PUT-da göndərilməsə silinir
   seatLimit: number | null,     // Live üçün məcburidir; mövcud qeydiyyat
                                  // sayından aşağı ola bilməz (400)
   syllabus: string[] | null     // göndərilsə tam əvəz olunur, null buraxılsa toxunulmur

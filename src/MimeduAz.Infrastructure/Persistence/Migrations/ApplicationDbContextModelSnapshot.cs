@@ -1406,6 +1406,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Property<int>("DurationHours")
                         .HasColumnType("integer");
 
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("Format")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1434,6 +1437,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("SeatLimit")
                         .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date");
 
                     b.HasKey("Id");
 

@@ -23,7 +23,10 @@ public sealed record TrainingDto(
     /// <summary>Poster şəklinin ünvanı (API-yə nisbi, məs. /uploads/trainings/...). Yoxdursa null.</summary>
     string? PosterUrl = null,
     /// <summary>Arxivdədir — yalnız admin görür.</summary>
-    bool IsArchived = false);
+    bool IsArchived = false,
+    /// <summary>Təlimin günləri (yyyy-MM-dd). Göstərilməyibsə null.</summary>
+    DateOnly? StartDate = null,
+    DateOnly? EndDate = null);
 
 public sealed record TrainingDetailDto(
     Guid Id,
@@ -42,7 +45,10 @@ public sealed record TrainingDetailDto(
     bool IsEnrolled,
     DateTime CreatedAt,
     string? PosterUrl = null,
-    bool IsArchived = false);
+    bool IsArchived = false,
+    /// <summary>Təlimin günləri (yyyy-MM-dd). Göstərilməyibsə null.</summary>
+    DateOnly? StartDate = null,
+    DateOnly? EndDate = null);
 
 /// <summary>
 /// Təlimin bir dərsi. <see cref="VideoUrl"/> yalnız təlimə yazılmış istifadəçiyə
@@ -99,6 +105,10 @@ public sealed class CreateTrainingRequest
     public string MetaLabel { get; set; } = string.Empty;
     public int? SeatLimit { get; set; }
 
+    /// <summary>Təlimin günləri (yyyy-MM-dd), istəyə bağlı.</summary>
+    public DateOnly? StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+
     /// <summary>İctimai proqram maddələri. Boş buraxılsa dərs başlıqlarından doldurulur.</summary>
     public List<string> Syllabus { get; set; } = new();
 
@@ -142,6 +152,10 @@ public sealed class UpdateTrainingRequest
     public int DurationHours { get; set; }
     public string MetaLabel { get; set; } = string.Empty;
     public int? SeatLimit { get; set; }
+
+    /// <summary>Təlimin günləri (yyyy-MM-dd), istəyə bağlı.</summary>
+    public DateOnly? StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
 
     /// <summary>
     /// Göndərilsə proqram maddələri tam əvəz olunur.
