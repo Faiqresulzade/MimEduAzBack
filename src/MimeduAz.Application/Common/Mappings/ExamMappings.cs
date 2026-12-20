@@ -78,7 +78,8 @@ public static class ExamMappings
             CanAccess(exam, context),
             myAttempt,
             exam.CreatedAt,
-            exam.ApprovedAt);
+            exam.ApprovedAt,
+            exam.Author?.TeacherVerifiedAt is not null);
     }
 
     public static ExamAttemptSummaryDto ToSummaryDto(this ExamAttempt attempt, string? certificateCode) =>

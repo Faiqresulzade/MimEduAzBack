@@ -4,6 +4,7 @@ using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Contracts.Resources;
 using MimeduAz.Contracts.Verification;
+using MimeduAz.Domain.Constants;
 using MimeduAz.Domain.Entities;
 using MimeduAz.Domain.Enums;
 
@@ -167,6 +168,10 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
         item.RejectionReason = null;
         item.DecidedAt = DateTime.UtcNow;
         item.User!.TeacherVerifiedAt = item.DecidedAt;
+        _db.AddNotification(
+            item.UserId, NotificationKinds.Verification, "Müəllim təsdiqiniz tamamlandı",
+            "Adınızın yanında «Təsdiqlənmiş müəllim» nişanı görünür və ödənişli material sata bilərsiniz.",
+            "/panel/tesdiq");
         await _db.SaveChangesAsync(ct);
 
         await DeleteDocumentAsync(item, ct);
@@ -197,6 +202,9 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
         item.RejectionReason = cleaned;
         item.DecidedAt = DateTime.UtcNow;
         item.User!.TeacherVerifiedAt = null;
+        _db.AddNotification(
+            item.UserId, NotificationKinds.Verification, "Müəllim təsdiqi: düzəliş lazımdır",
+            $"Səbəb: {cleaned} Sənədi yenidən göndərə bilərsiniz.", "/panel/tesdiq");
         await _db.SaveChangesAsync(ct);
 
         await DeleteDocumentAsync(item, ct);
@@ -299,6 +307,19 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
 
 public static class TeacherVerificationRules
 {
+    /// <summary>Moderasiyada: təsdiqsiz müəllimin ödənişli materialı satışa çıxmamalıdır (Admin istisna).</summary>
+    public static async Task EnsureAuthorCanSellAsync(this IApplicationDbContext db, Guid authorId, CancellationToken ct)
+    {
+        var allowed = await db.Users.AnyAsync(u => u.Id == authorId && u.TeacherVerifiedAt != null, ct)
+            || await db.UserRoles.AnyAsync(
+                ur => ur.UserId == authorId && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == AppRoles.Admin), ct);
+        if (!allowed)
+        {
+            throw new ConflictException(
+                "Müəllim hələ təsdiqdən keçməyib. «Sənəd istə» düyməsi ilə ondan diplom istəyin.");
+        }
+    }
+
     /// <summary>Ödənişli material və sınaq satmaq üçün ixtisas təsdiqi lazımdır (bank tələbi).</summary>
     public static async Task EnsureCanSellAsync(
         this IApplicationDbContext db, ICurrentUserService currentUser, CancellationToken ct)

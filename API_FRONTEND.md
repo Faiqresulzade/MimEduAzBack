@@ -1022,3 +1022,17 @@ Test sertifikat kodu: **`MIM-2026-4417`** (`/certificates/verify/MIM-2026-4417` 
 
 Təsdiqsiz müəllim ödənişli resurs/sınaq yaratmaq istəsə `403` və izahedici `message` qayıdır.
 Yeni sahələr: resurslarda `authorVerified`, müəllif profilində `isVerified`, `dashboard.content.pendingVerifications`.
+
+## Bildirişlər (20.12.2026)
+
+| Endpoint | Kim | Təsvir |
+|---|---|---|
+| `GET /notifications` | Daxil olmuş | Son 50: `{ id, kind, title, body, link, createdAt, isRead }`; `link` saytdaxili ünvandır və ya null |
+| `GET /notifications/unread-count` | Daxil olmuş | `{ count }` |
+| `POST /notifications/read` | Daxil olmuş | Hamısını oxunmuş edir, `204` |
+| `POST /admin/users/{id}/message` | Admin | `{ text }` (1–1000 simvol): bildiriş + e-poçt |
+| `POST /admin/users/{id}/request-verification` | Admin | İxtisas sənədi istəyir; 24 saatda bir dəfə, yoxsa `409` |
+| `GET /admin/seller-statuses` | Admin | `[{ userId, requestedAt, seenAt, verification }]` |
+
+`kind`: `approved`, `rejected`, `removed`, `verification`, `verification-request`, `payout`, `message`, `admin`.
+Təsdiqsiz müəllimin ödənişli resursu/sınağı üçün `approve` `409` qaytarır. `ExamDetailDto.authorVerified` əlavə olundu.

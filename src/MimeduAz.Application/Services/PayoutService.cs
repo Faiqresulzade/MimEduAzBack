@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Contracts.Payouts;
+using MimeduAz.Domain.Constants;
 using MimeduAz.Domain.Entities;
 using MimeduAz.Domain.Enums;
 
@@ -99,6 +100,13 @@ public sealed class PayoutService : IPayoutService
         payout.Status = request.Approve ? PayoutStatus.Paid : PayoutStatus.Rejected;
         payout.AdminNote = request.Note?.Trim();
         payout.ProcessedAt = DateTime.UtcNow;
+        _db.AddNotification(
+            payout.UserId, NotificationKinds.Payout,
+            request.Approve ? "Ödənişiniz köçürüldü" : "Ödəniş tələbiniz rədd edildi",
+            request.Approve
+                ? "Məbləğ bank hesabınıza göndərildi. Təfərrüatı «Qazanc» bölməsində görə bilərsiniz."
+                : $"Səbəb: {payout.AdminNote}",
+            "/panel/qazanc");
         await _db.SaveChangesAsync(ct);
 
         return ToAdminDto(payout);

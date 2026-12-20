@@ -23,4 +23,7 @@ public interface INotificationService
 
     /// <summary>Təsdiqin nəticəsini müəllimə yazır. <c>User</c> yüklənmiş olmalıdır.</summary>
     void NotifyTeacherOfVerification(TeacherVerification verification);
+
+    /// <summary>Sayt bildirişinin e-poçt surəti. <paramref name="path"/> — düymənin saytdaxili ünvanı.</summary>
+    void EmailUser(ApplicationUser user, string title, string text, string path);
 }

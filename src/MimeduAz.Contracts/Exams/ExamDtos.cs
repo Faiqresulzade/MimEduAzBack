@@ -48,7 +48,9 @@ public sealed record ExamDetailDto(
     /// <summary>Cari istifadəçinin bu sınaq üzrə cəhdi (varsa) — "davam et" və ya "nəticəyə bax" üçün.</summary>
     ExamAttemptSummaryDto? MyAttempt,
     DateTime CreatedAt,
-    DateTime? ApprovedAt);
+    DateTime? ApprovedAt,
+    /// <summary>Müəllifin ixtisası admin tərəfindən təsdiqlənib.</summary>
+    bool AuthorVerified);
 
 public sealed record ExamSectionSummaryDto(
     Guid Id,

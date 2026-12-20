@@ -162,4 +162,8 @@ public sealed class FakeNotificationService : INotificationService
     public void NotifyTeacherOfVerification(TeacherVerification verification)
     {
     }
+
+    public void EmailUser(ApplicationUser user, string title, string text, string path)
+    {
+    }
 }

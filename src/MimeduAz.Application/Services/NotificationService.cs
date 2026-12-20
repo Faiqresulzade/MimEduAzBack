@@ -34,6 +34,11 @@ public sealed class NotificationService : INotificationService
     {
         try
         {
+            await AddAdminNotificationAsync(
+                "Yeni material moderasiya gözləyir",
+                $"{resource.Author?.FullName ?? "Naməlum müəllif"}: {resource.Name}",
+                "/admin/moderasiya", ct);
+
             var recipients = await GetAdminEmailsAsync(ct);
 
             if (recipients.Count == 0)
@@ -90,6 +95,11 @@ public sealed class NotificationService : INotificationService
     {
         try
         {
+            await AddAdminNotificationAsync(
+                "Yeni sınaq moderasiya gözləyir",
+                $"{exam.Author?.FullName ?? "Naməlum müəllif"}: {exam.Name}",
+                "/admin/sinaqlar", ct);
+
             var recipients = await GetAdminEmailsAsync(ct);
 
             if (recipients.Count == 0)
@@ -154,6 +164,11 @@ public sealed class NotificationService : INotificationService
     {
         try
         {
+            await AddAdminNotificationAsync(
+                "Müəllim təsdiqi gözləyir",
+                $"{verification.FullName} ixtisas sənədini göndərdi.",
+                "/admin/muellim-tesdiqi", ct);
+
             var recipients = await GetAdminEmailsAsync(ct);
             if (recipients.Count == 0)
             {
@@ -195,6 +210,27 @@ public sealed class NotificationService : INotificationService
             "Panelə keç");
     }
 
+    public void EmailUser(ApplicationUser user, string title, string text, string path)
+    {
+        if (!string.IsNullOrWhiteSpace(user.Email))
+        {
+            Enqueue(
+                new List<string> { user.Email }, title, title,
+                Escape(text).Replace("\n", "<br>"), path, "mimedu.az-da aç");
+        }
+    }
+
+    /// <summary>Adminlərin zəng nişanına düşür. Əsas əməliyyat artıq yadda saxlanılıb.</summary>
+    private async Task AddAdminNotificationAsync(string title, string body, string link, CancellationToken ct)
+    {
+        foreach (var adminId in await GetAdminIdsAsync(ct))
+        {
+            _db.AddNotification(adminId, NotificationKinds.Admin, title, body, link);
+        }
+
+        await _db.SaveChangesAsync(ct);
+    }
+
     private void Enqueue(List<string> recipients, string subject, string title, string html, string path, string button)
     {
         var body = $"""
@@ -215,7 +251,7 @@ public sealed class NotificationService : INotificationService
         }
     }
 
-    private async Task<List<string>> GetAdminEmailsAsync(CancellationToken ct)
+    private async Task<List<Guid>> GetAdminIdsAsync(CancellationToken ct)
     {
         var adminRoleIds = await _db.Roles
             .AsNoTracking()
@@ -223,11 +259,16 @@ public sealed class NotificationService : INotificationService
             .Select(r => r.Id)
             .ToListAsync(ct);
 
-        var adminIds = await _db.UserRoles
+        return await _db.UserRoles
             .AsNoTracking()
             .Where(ur => adminRoleIds.Contains(ur.RoleId))
             .Select(ur => ur.UserId)
             .ToListAsync(ct);
+    }
+
+    private async Task<List<string>> GetAdminEmailsAsync(CancellationToken ct)
+    {
+        var adminIds = await GetAdminIdsAsync(ct);
 
         var emails = await _db.Users
             .AsNoTracking()

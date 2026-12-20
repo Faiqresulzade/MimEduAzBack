@@ -10,6 +10,7 @@ using MimeduAz.Contracts.Common;
 using MimeduAz.Contracts.Exams;
 using MimeduAz.Contracts.Orders;
 using MimeduAz.Contracts.Resources;
+using MimeduAz.Domain.Constants;
 using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Services;
@@ -94,6 +95,18 @@ public sealed class AdminService : IAdminService
     {
         var resource = await LoadForModerationAsync(resourceId, ct);
 
+        if (resource.Status != ResourceStatus.Approved)
+        {
+            if (resource.IsPaid)
+            {
+                await _db.EnsureAuthorCanSellAsync(resource.AuthorId, ct);
+            }
+
+            _db.AddNotification(
+                resource.AuthorId, NotificationKinds.Approved, "Materialınız təsdiqləndi",
+                $"«{resource.Name}» artıq Resurs Bankında görünür.", $"/resurslar/{resource.Id}");
+        }
+
         resource.Status = ResourceStatus.Approved;
         resource.ApprovedAt = DateTime.UtcNow;
         resource.RejectionReason = null;
@@ -112,6 +125,9 @@ public sealed class AdminService : IAdminService
         resource.Status = ResourceStatus.Rejected;
         resource.ApprovedAt = null;
         resource.RejectionReason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        _db.AddNotification(
+            resource.AuthorId, NotificationKinds.Rejected, "Materialınız təsdiqlənmədi",
+            RejectionText(resource.Name, resource.RejectionReason), "/panel/resurslarim");
 
         await _db.SaveChangesAsync(ct);
         _logger.LogInformation("Resurs rədd edildi. ResourceId: {ResourceId}", resourceId);
@@ -141,6 +157,18 @@ public sealed class AdminService : IAdminService
     {
         var exam = await LoadExamForModerationAsync(examId, ct);
 
+        if (exam.Status != ExamStatus.Approved)
+        {
+            if (exam.IsPaid)
+            {
+                await _db.EnsureAuthorCanSellAsync(exam.AuthorId, ct);
+            }
+
+            _db.AddNotification(
+                exam.AuthorId, NotificationKinds.Approved, "Sınağınız təsdiqləndi",
+                $"«{exam.Name}» artıq Sınaqlar bölməsində görünür.", $"/sinaqlar/{exam.Id}");
+        }
+
         exam.Status = ExamStatus.Approved;
         exam.ApprovedAt = DateTime.UtcNow;
         exam.RejectionReason = null;
@@ -159,12 +187,18 @@ public sealed class AdminService : IAdminService
         exam.Status = ExamStatus.Rejected;
         exam.ApprovedAt = null;
         exam.RejectionReason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        _db.AddNotification(
+            exam.AuthorId, NotificationKinds.Rejected, "Sınağınız təsdiqlənmədi",
+            RejectionText(exam.Name, exam.RejectionReason), "/panel/sinaqlarim");
 
         await _db.SaveChangesAsync(ct);
         _logger.LogInformation("Sınaq rədd edildi. ExamId: {ExamId}", examId);
 
         return exam.ToDetailDto(ExamModeratorView, await CountExamAttemptsAsync(examId, ct));
     }
+
+    private static string RejectionText(string name, string? reason) =>
+        $"«{name}»" + (reason is null ? "" : $" — səbəb: {reason}");
 
     private async Task<Domain.Entities.Exam> LoadExamForModerationAsync(Guid examId, CancellationToken ct) =>
         await _db.Exams

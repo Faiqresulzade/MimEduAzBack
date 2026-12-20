@@ -312,6 +312,7 @@ Backend:
 - **Resurs silmə**: `DELETE /resources/{id}` — müəllif və ya Admin. Satışı/imtahan nəticəsi varsa `ResourceStatus.Removed` olur (kataloqdan çıxır, alanlarda qalır), yoxdursa tam silinir. Migration yoxdur (status mətn kimi saxlanılır).
 - **Təlim tarixləri** (`TrainingDates` migration): `StartDate`, `EndDate` (`date`, null ola bilər).
 - `GET /stats` → `trainingCount` arxivdəkiləri saymır.
+- **Sayt bildirişləri** (`UserNotifications` migration: `user_notifications`): `db.AddNotification(...)` əməliyyatla birlikdə yazır. Hadisələr: material/sınaq təsdiqi və rəddi, adminin sildiyi material, müəllim təsdiqi, ödəniş, admin mesajı; adminə — baxılmalı yeni iş. Migration faylı itdiyi üçün rədd edilmiş materialların müəlliflərinə də bildiriş yazıb. Təsdiqsiz müəllimin ödənişli materialını/sınağını admin təsdiqləyə bilmir (409) — əvvəl «Sənəd istə».
 - **Müəllim təsdiqi** (bank tələbi, `TeacherVerification` migration: `teacher_verifications` cədvəli, `users.TeacherVerifiedAt`): ödənişli resurs/sınaq yaratmaq üçün ixtisas təsdiqi lazımdır (Admin istisna; pulsuz material sərbəstdir, əvvəlki ödənişli materiallar dəyişmir). Müəllim sənəd göndərir → admin təsdiq/rədd edir → **sənəd saxlamadan silinir**, yalnız nəticə və tarix qalır. Sənəd `private/verifications/` altındadır: `/uploads/...` ilə açılmır, yalnız `GET /admin/verifications/{id}/file`. Hesab silinəndə müraciət də silinir.
 
 Sayt:
@@ -319,6 +320,7 @@ Sayt:
 - Ana səhifə: `PosterCarousel` (aktiv, bitməmiş, posteri olan ən yeni 5 təlim; 4 saniyə), `Testimonials` (`src/data/testimonials.ts`), `InstagramBand`; `WhatsAppButton` yalnız açıq səhifələrdə. Keçidlər: `src/data/social.ts`.
 - **Qiymət limiti** (yalnız yeni materiallar): min 0,50 ₼; Test/KSQ və iş vərəqi 1,50; təqdimat 3; metodik vəsait və video 5. Backend `ResourcePriceLimits`, sayt `RESOURCE_PRICE_MAX` — birlikdə dəyişdirilir.
 - Yükləmə: 22 məktəb fənni + "Digər" (`SUBJECTS`, `SubjectSelect`); fənn və sinif əvvəlcədən seçilmir. Kataloq filtrində yalnız materialı olan fənlər çıxır. Mobil tətbiqdə siyahı hələ köhnədir.
+- **Bildirişlər**: `/bildirisler`, başlıqda `NotificationBell` (2 dəqiqədən bir yoxlanır), Moderasiyada `SellerCheck`, İstifadəçilərdə axtarış və «Mesaj yaz». Mobil tətbiqdə hələ yoxdur.
 - **Müəllim təsdiqi**: `/panel/tesdiq` (müəllim), `/admin/muellim-tesdiqi` (admin), `VerifiedBadge` nişanı; `useSellerState` + `SellerGate` ödənişli satışı təsdiqsiz bağlayır.
 - Ana səhifə: təlimlər yüklənənə qədər `PosterPlaceholder` durur, sonuncu posterlər `localStorage`-də (`mimedu.home.posters`) saxlanılır — köhnə düzülüş gözə görünmür.
 - `formatDate` ay adlarını özü yazır (Chrome-da `az` dili yoxdur, "2026 M12 20" çıxırdı).

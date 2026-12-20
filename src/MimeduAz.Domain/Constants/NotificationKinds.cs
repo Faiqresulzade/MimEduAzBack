@@ -1,0 +1,16 @@
+namespace MimeduAz.Domain.Constants;
+
+public static class NotificationKinds
+{
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
+    public const string Removed = "removed";
+    public const string Verification = "verification";
+    /// <summary>Admin ödənişli satış üçün müəllimdən ixtisas sənədi istəyib.</summary>
+    public const string VerificationRequest = "verification-request";
+    public const string Payout = "payout";
+    /// <summary>Adminin yazdığı mesaj.</summary>
+    public const string Message = "message";
+    /// <summary>Admin üçün: baxılmalı yeni iş var.</summary>
+    public const string Admin = "admin";
+}

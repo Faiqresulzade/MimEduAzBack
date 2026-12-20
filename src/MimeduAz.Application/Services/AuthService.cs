@@ -305,6 +305,7 @@ public sealed class AuthService : IAuthService
 
         var carts = await _db.Carts.Where(c => c.UserId == userId).ToListAsync(ct);
         _db.Carts.RemoveRange(carts);
+        _db.UserNotifications.RemoveRange(await _db.UserNotifications.Where(n => n.UserId == userId).ToListAsync(ct));
 
         // Şəxsi məlumatlar silinir; Id qalır ki, sifariş, sertifikat və müəllif resursları
         // (onları almış istifadəçilər üçün) pozulmasın.

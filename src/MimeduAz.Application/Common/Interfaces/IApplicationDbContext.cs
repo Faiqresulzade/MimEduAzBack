@@ -45,6 +45,7 @@ public interface IApplicationDbContext
     DbSet<PaymentLog> PaymentLogs { get; }
     DbSet<PayoutRequest> PayoutRequests { get; }
     DbSet<TeacherVerification> TeacherVerifications { get; }
+    DbSet<UserNotification> UserNotifications { get; }
 
     DatabaseFacade Database { get; }
 

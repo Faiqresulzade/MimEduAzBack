@@ -7,6 +7,7 @@ using MimeduAz.Application.Common.Mappings;
 using MimeduAz.Application.Common.Options;
 using MimeduAz.Contracts.Common;
 using MimeduAz.Contracts.Resources;
+using MimeduAz.Domain.Constants;
 using MimeduAz.Domain.Entities;
 using MimeduAz.Domain.Enums;
 
@@ -251,6 +252,17 @@ public sealed class ResourceService : IResourceService
         else
         {
             _db.Resources.Remove(resource);
+        }
+
+        if (resource.AuthorId != userId)
+        {
+            var fileLost = !resource.IsLinkBased && !await _files.ExistsAsync(resource.FilePath, ct);
+            _db.AddNotification(
+                resource.AuthorId, NotificationKinds.Removed, "Materialınız Resurs Bankından çıxarıldı",
+                fileLost
+                    ? $"«{resource.Name}» — texniki səbəbdən faylı itmişdi. Zəhmət olmasa, yenidən yükləyin."
+                    : $"«{resource.Name}» administrator tərəfindən silindi. Sualınız varsa, bizə yazın.",
+                fileLost ? "/panel/yukle" : null);
         }
 
         await _db.SaveChangesAsync(ct);
