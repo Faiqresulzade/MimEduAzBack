@@ -25,3 +25,6 @@ coverage*.xml
 ## OS
 Thumbs.db
 .DS_Store
+
+# Müəllimlərin təsdiq sənədləri (lokal rejim) — heç vaxt repoya düşməsin
+src/MimeduAz.Api/wwwroot/private/
