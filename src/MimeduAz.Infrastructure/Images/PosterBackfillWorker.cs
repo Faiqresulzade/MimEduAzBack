@@ -12,7 +12,8 @@ namespace MimeduAz.Infrastructure.Images;
 /// </summary>
 public sealed class PosterBackfillWorker : BackgroundService
 {
-    private const long KeepBelowBytes = 250 * 1024;
+    /// <summary>Son çevirmənin qısa nəticəsi (müvəqqəti diaqnostika, şəxsi məlumat yoxdur).</summary>
+    public static string Status { get; private set; } = "waiting";
 
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<PosterBackfillWorker> _logger;
@@ -32,6 +33,7 @@ public sealed class PosterBackfillWorker : BackgroundService
             var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
             var files = scope.ServiceProvider.GetRequiredService<IFileStorageService>();
             var images = scope.ServiceProvider.GetRequiredService<IPosterImageProcessor>();
+            Status = "running";
 
             foreach (var t in await db.Trainings.Where(t => t.PosterPath != null && !t.PosterPath.EndsWith(".webp")).ToListAsync(stoppingToken))
             {
@@ -51,6 +53,7 @@ public sealed class PosterBackfillWorker : BackgroundService
         }
         catch (Exception ex)
         {
+            Status = "fail:" + ex.GetType().Name;
             _logger.LogError(ex, "Köhnə posterlər sıxılmadı.");
         }
     }
@@ -64,11 +67,13 @@ public sealed class PosterBackfillWorker : BackgroundService
             using var compressed = await images.CompressAsync(original, ct);
             if (compressed is null || compressed.Length == 0)
             {
+                Status = "nocompress:" + PosterImageProcessor.LastError;
                 return path;
             }
 
             var name = Path.GetFileNameWithoutExtension(path);
             var newPath = await files.SaveAsync(compressed, name + ".webp", ct, folder);
+            Status = "ok";
             _logger.LogInformation("Poster sıxıldı: {Old} → {New} ({Bytes} bayt)", path, newPath, compressed.Length);
             try
             {
@@ -83,6 +88,7 @@ public sealed class PosterBackfillWorker : BackgroundService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            Status = "convert:" + ex.GetType().Name;
             _logger.LogWarning(ex, "Poster sıxılmadı: {Path}", path);
             return path;
         }

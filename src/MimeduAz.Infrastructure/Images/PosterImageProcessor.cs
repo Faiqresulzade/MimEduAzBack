@@ -9,6 +9,8 @@ public sealed class PosterImageProcessor : IPosterImageProcessor
     private const int MaxSide = 1200;
     private const int Quality = 82;
 
+    public static string LastError { get; private set; } = "";
+
     private readonly ILogger<PosterImageProcessor> _logger;
 
     public PosterImageProcessor(ILogger<PosterImageProcessor> logger) => _logger = logger;
@@ -24,6 +26,7 @@ public sealed class PosterImageProcessor : IPosterImageProcessor
             using var codec = SKCodec.Create(buffer);
             if (codec is null)
             {
+                LastError = "codec";
                 return null;
             }
 
@@ -58,6 +61,7 @@ public sealed class PosterImageProcessor : IPosterImageProcessor
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            LastError = ex.GetType().Name + (ex.InnerException is null ? "" : "/" + ex.InnerException.GetType().Name);
             _logger.LogWarning(ex, "Poster sıxılmadı, orijinal saxlanılır.");
             return null;
         }
