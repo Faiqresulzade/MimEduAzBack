@@ -1438,6 +1438,10 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("Contents")
                         .IsRequired()
                         .HasMaxLength(4000)

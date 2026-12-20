@@ -23,8 +23,11 @@ public class TeacherFolder
     /// <summary>Drive qovluğunun ünvanı. Yalnız girişi aktiv olana göndərilir.</summary>
     public string? DriveUrl { get; set; }
 
-    /// <summary>Qrupun (məs. WhatsApp) dəvət linki. Yalnız girişi aktiv olana göndərilir.</summary>
+    /// <summary>İstifadə olunmur: qrup linki paylaşılmır, müəllimi qrupa admin əlavə edir. Sütun bazada qalıb.</summary>
     public string? GroupUrl { get; set; }
+
+    /// <summary>Ödəniş edən müəllimin qrupa əlavə olunmaq üçün yazdığı WhatsApp nömrəsi (+994…).</summary>
+    public string? ContactPhone { get; set; }
 
     /// <summary>false — qaralama, saytda görünmür və satılmır.</summary>
     public bool IsPublished { get; set; }

@@ -26,7 +26,7 @@ public sealed class FoldersController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<FolderDto>>> Mine(CancellationToken ct) =>
         Ok(await _folders.GetMineAsync(ct));
 
-    /// <summary>Drive və qrup linki yalnız girişi aktiv olana qayıdır.</summary>
+    /// <summary>Drive linki və əlaqə nömrəsi yalnız girişi aktiv olana qayıdır.</summary>
     [HttpGet("folders/{id:guid}")]
     [AllowAnonymous]
     public async Task<ActionResult<FolderDto>> GetById(Guid id, CancellationToken ct) =>

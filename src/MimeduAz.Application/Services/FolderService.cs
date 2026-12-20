@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
+using MimeduAz.Application.Common.Utilities;
 using MimeduAz.Contracts.Folders;
 using MimeduAz.Domain.Constants;
 using MimeduAz.Domain.Entities;
@@ -235,7 +236,7 @@ public sealed class FolderService : IFolderService
             .ToListAsync(ct));
         _db.AddNotification(
             user.Id, NotificationKinds.Folder, $"«{folder.Name}» sizin üçün açıldı",
-            $"Giriş {request.Days} gün aktivdir. Drive və qrup linkləri qovluğun səhifəsindədir.", $"/qovluqlar/{id}");
+            $"Giriş {request.Days} gün aktivdir. Drive linki və qrupa əlavə olunmaq üçün düymə qovluğun səhifəsindədir.", $"/qovluqlar/{id}");
         await _db.SaveChangesAsync(ct);
         _logger.LogInformation("Admin qovluğa giriş verdi. Qovluq: {FolderId}, İstifadəçi: {UserId}", id, user.Id);
     }
@@ -305,7 +306,7 @@ public sealed class FolderService : IFolderService
         folder.Price = request.Price;
         folder.DurationDays = request.DurationDays;
         folder.DriveUrl = Clean(request.DriveUrl);
-        folder.GroupUrl = Clean(request.GroupUrl);
+        folder.ContactPhone = PhoneNumbers.Normalize(request.ContactPhone);
         folder.IsPublished = request.IsPublished;
     }
 
@@ -332,7 +333,7 @@ public sealed class FolderService : IFolderService
                 f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays,
                 membership?.ExpiresAt, hasAccess,
                 hasAccess ? f.DriveUrl : null,
-                hasAccess ? f.GroupUrl : null,
+                hasAccess ? f.ContactPhone : null,
                 hasAccess ? DriveEmailOf(membership!) : null);
         }).ToList();
     }
@@ -341,7 +342,7 @@ public sealed class FolderService : IFolderService
     {
         var now = DateTime.UtcNow;
         return new AdminFolderDto(
-            f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays, f.DriveUrl, f.GroupUrl,
+            f.Id, f.Name, f.Subject, f.Description, Lines(f.Contents), f.Price, f.DurationDays, f.DriveUrl, f.ContactPhone,
             f.IsPublished,
             await _db.FolderMemberships.CountAsync(m => m.FolderId == f.Id && m.ExpiresAt > now, ct),
             await _db.CartItems.CountAsync(i => i.ItemType == CatalogItemType.Folder && i.ItemId == f.Id, ct));

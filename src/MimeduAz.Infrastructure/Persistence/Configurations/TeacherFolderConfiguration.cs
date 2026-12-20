@@ -17,6 +17,7 @@ public sealed class TeacherFolderConfiguration : IEntityTypeConfiguration<Teache
         builder.Property(f => f.Price).HasPrecision(10, 2);
         builder.Property(f => f.DriveUrl).HasMaxLength(1000);
         builder.Property(f => f.GroupUrl).HasMaxLength(1000);
+        builder.Property(f => f.ContactPhone).HasMaxLength(20);
     }
 }
 

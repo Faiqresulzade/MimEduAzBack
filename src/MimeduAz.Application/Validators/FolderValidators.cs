@@ -1,4 +1,5 @@
 using FluentValidation;
+using MimeduAz.Application.Common.Utilities;
 using MimeduAz.Contracts.Folders;
 
 namespace MimeduAz.Application.Validators;
@@ -15,7 +16,13 @@ public sealed class SaveFolderRequestValidator : AbstractValidator<SaveFolderReq
         RuleFor(x => x.Price).InclusiveBetween(1m, 500m).WithMessage("Qiymət 1–500 ₼ arasında olmalıdır.");
         RuleFor(x => x.DurationDays).InclusiveBetween(1, 366).WithMessage("Müddət 1–366 gün olmalıdır.");
         RuleFor(x => x.DriveUrl).Must(BeHttps).WithMessage("Drive linki https:// ilə başlamalıdır.").MaximumLength(1000);
-        RuleFor(x => x.GroupUrl).Must(BeHttps).WithMessage("Qrup linki https:// ilə başlamalıdır.").MaximumLength(1000);
+        RuleFor(x => x.ContactPhone)
+            .Must(p => string.IsNullOrWhiteSpace(p) || PhoneNumbers.Normalize(p) is not null)
+            .WithMessage("WhatsApp nömrəsini düzgün yazın. Məsələn: 050 123 45 67.");
+
+        RuleFor(x => x.ContactPhone)
+            .NotEmpty().When(x => x.IsPublished)
+            .WithMessage("Saytda göstərmək üçün qrupa əlavə edən şəxsin WhatsApp nömrəsini yazın.");
 
         // Linksiz satılsa müəllim ödəyib heç nə açmazdı.
         RuleFor(x => x.DriveUrl)

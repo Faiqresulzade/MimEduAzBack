@@ -115,7 +115,7 @@ public sealed class OrderFulfillment
             await _db.ExtendFolderAsync(folder.Id, userId, folder.DurationDays, ct);
             _db.AddNotification(
                 userId, NotificationKinds.Folder, $"«{folder.Name}» açıldı",
-                "Drive və qrup linkləri qovluğun səhifəsindədir.", $"/qovluqlar/{folder.Id}");
+                "Drive linki və qrupa əlavə olunmaq üçün düymə qovluğun səhifəsindədir.", $"/qovluqlar/{folder.Id}");
 
             var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.FullName).FirstOrDefaultAsync(ct);
             var adminIds = await _db.UserRoles

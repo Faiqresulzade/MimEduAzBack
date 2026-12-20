@@ -13,7 +13,7 @@ public sealed record FolderDto(
     bool HasAccess,
     /// <summary>Aşağıdakılar yalnız girişi aktiv olana göndərilir.</summary>
     string? DriveUrl,
-    string? GroupUrl,
+    string? ContactPhone,
     string? DriveEmail);
 
 public sealed record AdminFolderDto(
@@ -25,7 +25,7 @@ public sealed record AdminFolderDto(
     decimal Price,
     int DurationDays,
     string? DriveUrl,
-    string? GroupUrl,
+    string? ContactPhone,
     bool IsPublished,
     int ActiveMembers,
     int InCarts);
@@ -39,7 +39,7 @@ public sealed class SaveFolderRequest
     public decimal Price { get; set; }
     public int DurationDays { get; set; } = 30;
     public string? DriveUrl { get; set; }
-    public string? GroupUrl { get; set; }
+    public string? ContactPhone { get; set; }
     public bool IsPublished { get; set; }
 }
 
