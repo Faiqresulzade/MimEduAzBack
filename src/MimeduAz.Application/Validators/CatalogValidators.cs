@@ -128,7 +128,10 @@ public sealed class IssueCertificateRequestValidator : AbstractValidator<IssueCe
 {
     public IssueCertificateRequestValidator()
     {
-        RuleFor(x => x.UserFullName).NotEmpty().WithMessage("İstifadəçinin adı boş ola bilməz.").MaximumLength(150);
+        RuleFor(x => x.UserFullName).NotEmpty().When(x => string.IsNullOrWhiteSpace(x.UserEmail))
+            .WithMessage("İstifadəçinin e-poçtunu və ya adını yazın.").MaximumLength(150);
+        RuleFor(x => x.UserEmail).EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.UserEmail))
+            .WithMessage("E-poçtu düzgün yazın.");
         RuleFor(x => x.TrainingId).NotEmpty().WithMessage("Təlim seçilməlidir.");
     }
 }

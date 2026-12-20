@@ -1042,6 +1042,8 @@ Təsdiqsiz müəllimin ödənişli resursu/sınağı üçün `approve` `409` qay
 - `PUT /auth/me/phone` `{ phone }` → `UserDto`; `+994XXXXXXXXX` formatına salınır, səhvdirsə `400`. `UserDto.phoneNumber` əlavə olundu (null ola bilər).
 - `GET /trainings/{id}/enrollments` cavabında `phone`; `GET /trainings/{id}/cart-interest` (Admin) → `[{ userId, fullName, email, phone, addedAt }]`.
 
+`POST /certificates/issue` indi `userEmail` də qəbul edir (verilsə ad yox, e-poçt üzrə tapılır); eyni təlimə təkrar sertifikat 409.
+
 `GET /stats` cavabına `certificateCount` və `folderCount` əlavə olunub (21.12.2026).
 
 ## Müəllim qovluqları (20.12.2026)

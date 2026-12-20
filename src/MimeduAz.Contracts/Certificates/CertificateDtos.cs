@@ -21,5 +21,9 @@ public sealed class IssueCertificateRequest
 {
     /// <summary>Sertifikat veriləcək istifadəçinin tam adı (mövcud istifadəçilər arasından tapılır).</summary>
     public string UserFullName { get; set; } = string.Empty;
+
+    /// <summary>Verilsə istifadəçi e-poçta görə tapılır (eyni adlı hesablar qarışmasın). Ad onda yoxlanılmır.</summary>
+    public string? UserEmail { get; set; }
+
     public Guid TrainingId { get; set; }
 }

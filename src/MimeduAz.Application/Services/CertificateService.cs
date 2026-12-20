@@ -72,23 +72,33 @@ public sealed class CertificateService : ICertificateService
     public async Task<CertificateDto> IssueAsync(IssueCertificateRequest request, CancellationToken ct)
     {
         var fullName = request.UserFullName.Trim();
+        var email = request.UserEmail?.Trim().ToUpperInvariant();
 
-        var matches = await _db.Users
-            .Where(u => u.FullName.ToLower() == fullName.ToLower())
-            .ToListAsync(ct);
+        // E-poçt təkdir: eyni adlı iki müəllim olsa da sertifikat düz adama gedir.
+        var matches = !string.IsNullOrEmpty(email)
+            ? await _db.Users.Where(u => u.NormalizedEmail == email).ToListAsync(ct)
+            : await _db.Users.Where(u => u.FullName.ToLower() == fullName.ToLower()).ToListAsync(ct);
 
         if (matches.Count == 0)
         {
-            throw new NotFoundException($"«{fullName}» adlı istifadəçi tapılmadı.");
+            throw new NotFoundException(!string.IsNullOrEmpty(email)
+                ? "Bu e-poçtla saytda hesab yoxdur."
+                : $"«{fullName}» adlı istifadəçi tapılmadı. E-poçtu ilə yoxlayın.");
         }
 
         if (matches.Count > 1)
         {
             throw new ConflictException(
-                $"«{fullName}» adı ilə {matches.Count} istifadəçi var. Sertifikatı e-poçt üzrə seçilmiş hesaba verin.");
+                $"«{fullName}» adı ilə {matches.Count} istifadəçi var. Sertifikatı onun e-poçtu ilə verin.");
         }
 
         var user = matches[0];
+
+        // Eyni təlimə ikinci sertifikat verilməsin (təsadüfən iki dəfə basılsa).
+        if (await _db.Certificates.AnyAsync(c => c.UserId == user.Id && c.TrainingId == request.TrainingId, ct))
+        {
+            throw new ConflictException($"{user.FullName} ({user.Email}) bu təlimin sertifikatını artıq alıb.");
+        }
 
         var training = await _db.Trainings
             .FirstOrDefaultAsync(t => t.Id == request.TrainingId, ct)
