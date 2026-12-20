@@ -255,6 +255,9 @@ Endirmə/açılış sayını artırır və linki qaytarır. Pulsuz resurs üçü
 ```
 `downloadUrl` API origin-ə nisbətdir — tam linki `${API_ORIGIN}${downloadUrl}` kimi qurun (`/api/v1` prefiksi olmadan, çünki statik fayllar `wwwroot`-dan verilir).
 
+> **Qiymət limiti** (`isPaid: true`, yeni resurs): min 0,50 ₼; maks. `Test`/`WorkSheet` 1,50, `Presentation` 3,
+> `MethodGuide`/`Video` 5. Kənar qiymət → `400` (`errors.Price`).
+
 ### `DELETE /resources/{id}` 🔒
 Resursu silir — yalnız müəllifi və ya Admin. Cavab: `204 No Content`.
 - Sifarişi və ya imtahan nəticəsi **yoxdursa** — qeyd, imtahan və fayl tam silinir.

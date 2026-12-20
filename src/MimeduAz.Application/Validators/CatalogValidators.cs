@@ -1,4 +1,5 @@
 using FluentValidation;
+using MimeduAz.Application.Common;
 using MimeduAz.Contracts.Blog;
 using MimeduAz.Contracts.Carts;
 using MimeduAz.Contracts.Certificates;
@@ -30,11 +31,8 @@ public sealed class CreateResourceRequestValidator : AbstractValidator<CreateRes
             .WithMessage("Video və xarici link resursları fayl yükləmə ilə deyil, /resources/link endpoint-i ilə yaradılır.");
 
         RuleFor(x => x.Price)
-            .GreaterThan(0).When(x => x.IsPaid)
-            .WithMessage("Ödənişli resursun qiyməti 0-dan böyük olmalıdır.");
-
-        RuleFor(x => x.Price)
-            .LessThanOrEqualTo(1000).WithMessage("Qiymət 1000 AZN-dən çox ola bilməz.");
+            .Must((x, price) => ResourcePriceLimits.IsAllowed(x.Type, price)).When(x => x.IsPaid)
+            .WithMessage(x => ResourcePriceLimits.Message(x.Type));
     }
 }
 
@@ -214,11 +212,8 @@ public sealed class CreateResourceLinkRequestValidator : AbstractValidator<Creat
             .WithMessage("Xarici link resursu yalnız pulsuz ola bilər.");
 
         RuleFor(x => x.Price)
-            .GreaterThan(0).When(x => x.IsPaid)
-            .WithMessage("Ödənişli resursun qiyməti 0-dan böyük olmalıdır.");
-
-        RuleFor(x => x.Price)
-            .LessThanOrEqualTo(1000).WithMessage("Qiymət 1000 AZN-dən çox ola bilməz.");
+            .Must((x, price) => ResourcePriceLimits.IsAllowed(x.Type, price)).When(x => x.IsPaid)
+            .WithMessage(x => ResourcePriceLimits.Message(x.Type));
     }
 }
 

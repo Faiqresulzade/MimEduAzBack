@@ -316,5 +316,6 @@ Backend:
 Sayt:
 - Əsas rəng posterdəki və loqodakı göydür: `#014572` (`tailwind.config.js`). Ad "mimedu.az"; hüquqi səhifələrdə və ödənişdə `MERCHANT_NAME` = "MIMEDU.AZ" qalır (bank sənədləri).
 - Ana səhifə: `PosterCarousel` (aktiv, bitməmiş, posteri olan ən yeni 5 təlim; 4 saniyə), `Testimonials` (`src/data/testimonials.ts`), `InstagramBand`; `WhatsAppButton` yalnız açıq səhifələrdə. Keçidlər: `src/data/social.ts`.
+- **Qiymət limiti** (yalnız yeni materiallar): min 0,50 ₼; Test/KSQ və iş vərəqi 1,50; təqdimat 3; metodik vəsait və video 5. Backend `ResourcePriceLimits`, sayt `RESOURCE_PRICE_MAX` — birlikdə dəyişdirilir.
 - Yükləmə: 22 məktəb fənni + "Digər" (`SUBJECTS`, `SubjectSelect`); fənn və sinif əvvəlcədən seçilmir. Kataloq filtrində yalnız materialı olan fənlər çıxır. Mobil tətbiqdə siyahı hələ köhnədir.
 - Poster yüklənəndə brauzerdə kiçildilir (`src/lib/posterImage.ts`, maks. 1500 px, WEBP/JPEG).
