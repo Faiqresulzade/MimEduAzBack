@@ -11,6 +11,7 @@ using PdfSharp.Fonts;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
 using A = DocumentFormat.OpenXml.Drawing;
+using P = DocumentFormat.OpenXml.Presentation;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 
 namespace MimeduAz.Infrastructure.Folders;
@@ -21,6 +22,7 @@ namespace MimeduAz.Infrastructure.Folders;
 /// 2) PDF: hər səhifənin altında kiçik boz kod + görünməz mətn; Word: mətnin bir neçə yerində
 ///    görünməz (sıfır enli) simvollarla yazılmış kod — mətni başqa fayla köçürsələr də gedir;
 /// 3) Word: sonda gizli (vanish) mətn. PowerPoint: slaydların mətnində görünməz kod.
+/// 4) Çapda qalan kod (MM-XXXX-XXXX): PDF — sağ-alt künc + sol kənar; Word — kolontitulda kilidli; PowerPoint — slaydın küncündə.
 /// </summary>
 public sealed partial class DocumentMarker : IDocumentMarker
 {
@@ -44,7 +46,9 @@ public sealed partial class DocumentMarker : IDocumentMarker
         var hidden = new XFont(MarkerFontResolver.Family, 1);
         var gray = new XSolidBrush(XColor.FromArgb(255, 165, 165, 165));
         var invisible = new XSolidBrush(XColor.FromArgb(0, 255, 255, 255));
-        var label = $"MM-{mark.Code[..4]}-{mark.Code[4..]}";
+        var label = Label(mark);
+        var edge = new XFont(MarkerFontResolver.Family, 5);
+        var light = new XSolidBrush(XColor.FromArgb(255, 200, 200, 200));
 
         foreach (var page in doc.Pages)
         {
@@ -54,12 +58,20 @@ public sealed partial class DocumentMarker : IDocumentMarker
             var size = gfx.MeasureString(label, visible);
             gfx.DrawString(label, visible, gray, w - size.Width - 14, h - 8);
             gfx.DrawString(mark.Payload, hidden, invisible, 4, h - 2);
+
+            // İkinci nüsxə: sol kənarda, şaquli, daha açıq — künc kəsilsə də çapda/şəkildə qalsın.
+            var state = gfx.Save();
+            gfx.RotateAtTransform(-90, new XPoint(9, h / 2));
+            gfx.DrawString(label, edge, light, 9 - size.Width / 2, h / 2);
+            gfx.Restore(state);
         }
 
         using var output = new MemoryStream();
         doc.Save(output, false);
         return output.ToArray();
     }
+
+    private static string Label(TraceMark mark) => $"MM-{mark.Code[..4]}-{mark.Code[4..]}";
 
     private static void EnsureFonts()
     {
@@ -107,6 +119,7 @@ public sealed partial class DocumentMarker : IDocumentMarker
                 {
                     SetProperty(doc.CustomFilePropertiesPart ?? doc.AddCustomFilePropertiesPart(), mark.Payload);
                     MarkWordText(doc, mark);
+                    MarkWordFooters(doc, mark);
                 }
                 break;
             case "xlsx":
@@ -120,6 +133,7 @@ public sealed partial class DocumentMarker : IDocumentMarker
                 {
                     SetProperty(doc.CustomFilePropertiesPart ?? doc.AddCustomFilePropertiesPart(), mark.Payload);
                     MarkSlidesText(doc, mark);
+                    MarkSlidesLabel(doc, mark);
                 }
                 break;
             default:
@@ -192,6 +206,128 @@ public sealed partial class DocumentMarker : IDocumentMarker
         }
     }
 
+    /// <summary>
+    /// Word: hər bölmənin alt kolontitulunda (footer) kiçik açıq-boz kod — çap olunanda və şəkli çəkiləndə qalır.
+    /// Kod kilidli məzmun blokundadır (silinə və dəyişdirilə bilməz, Developer menyusundan kilidi açmaq lazımdır).
+    /// </summary>
+    private static void MarkWordFooters(WordprocessingDocument doc, TraceMark mark)
+    {
+        var main = doc.MainDocumentPart;
+        var body = main?.Document?.Body;
+        if (main is null || body is null) return;
+
+        var label = Label(mark);
+        var marked = new HashSet<string>();
+
+        void MarkPart(FooterPart part)
+        {
+            var id = main.GetIdOfPart(part);
+            if (!marked.Add(id)) return;
+            part.Footer ??= new W.Footer();
+            part.Footer.AppendChild(LabelParagraph(label));
+            part.Footer.Save();
+        }
+
+        var sections = body.Descendants<W.SectionProperties>().ToList();
+        if (sections.Count == 0)
+        {
+            var sp = new W.SectionProperties();
+            body.AppendChild(sp);
+            sections.Add(sp);
+        }
+
+        foreach (var sect in sections)
+        {
+            var refs = sect.Elements<W.FooterReference>().ToList();
+            var needed = new List<W.HeaderFooterValues> { W.HeaderFooterValues.Default };
+            if (sect.Elements<W.TitlePage>().Any(t => t.Val is null || t.Val.Value)) needed.Add(W.HeaderFooterValues.First);
+            if (main.DocumentSettingsPart?.Settings?.Elements<W.EvenAndOddHeaders>().Any() == true) needed.Add(W.HeaderFooterValues.Even);
+
+            foreach (var type in needed)
+            {
+                var existing = refs.FirstOrDefault(r => (r.Type?.Value ?? W.HeaderFooterValues.Default) == type);
+                if (existing?.Id?.Value is { } rid && main.GetPartById(rid) is FooterPart fp)
+                {
+                    MarkPart(fp);
+                    continue;
+                }
+                var part = main.AddNewPart<FooterPart>();
+                part.Footer = new W.Footer();
+                MarkPart(part);
+                sect.PrependChild(new W.FooterReference { Type = type, Id = main.GetIdOfPart(part) });
+            }
+        }
+
+        // Başqa yerdə istinad olunan footer-lər (məs. əvvəlki bölmədən miras) — onlara da.
+        foreach (var fp in main.FooterParts.ToList()) MarkPart(fp);
+        main.Document.Save();
+    }
+
+    private static W.Paragraph LabelParagraph(string label)
+    {
+        var run = new W.Run(
+            new W.RunProperties(
+                new W.RunFonts { Ascii = "Arial", HighAnsi = "Arial" },
+                new W.Color { Val = "B4B4B4" },
+                new W.FontSize { Val = "11" },
+                new W.FontSizeComplexScript { Val = "11" }),
+            new W.Text(label));
+        var sdt = new W.SdtRun(
+            new W.SdtProperties(
+                new W.Lock { Val = W.LockingValues.SdtContentLocked },
+                new W.Tag { Val = PropertyName }),
+            new W.SdtContentRun(run));
+        return new W.Paragraph(
+            new W.ParagraphProperties(
+                new W.SpacingBetweenLines { Before = "0", After = "0" },
+                new W.Justification { Val = W.JustificationValues.Right }),
+            sdt);
+    }
+
+    /// <summary>PowerPoint: hər slaydın sağ-alt küncündə kiçik açıq-boz kod (çapda qalır), kilidli fiqurda.</summary>
+    private static void MarkSlidesLabel(PresentationDocument doc, TraceMark mark)
+    {
+        var pres = doc.PresentationPart;
+        if (pres is null) return;
+        var size = pres.Presentation?.SlideSize;
+        long cx = size?.Cx?.Value ?? 12192000, cy = size?.Cy?.Value ?? 6858000;
+        const long boxW = 1500000, boxH = 160000;
+        var label = Label(mark);
+
+        foreach (var slide in pres.SlideParts)
+        {
+            var tree = slide.Slide?.CommonSlideData?.ShapeTree;
+            if (tree is null) continue;
+            var nextId = tree.Descendants<P.NonVisualDrawingProperties>().Select(p => p.Id?.Value ?? 0u).DefaultIfEmpty(1u).Max() + 1;
+
+            var shape = new P.Shape(
+                new P.NonVisualShapeProperties(
+                    new P.NonVisualDrawingProperties { Id = nextId, Name = PropertyName },
+                    new P.NonVisualShapeDrawingProperties(
+                        new A.ShapeLocks { NoGrouping = true, NoSelection = true, NoMove = true, NoResize = true,
+                                           NoRotation = true, NoTextEdit = true }) { TextBox = true },
+                    new P.ApplicationNonVisualDrawingProperties()),
+                new P.ShapeProperties(
+                    new A.Transform2D(
+                        new A.Offset { X = Math.Max(0, cx - boxW - 60000), Y = Math.Max(0, cy - boxH - 20000) },
+                        new A.Extents { Cx = boxW, Cy = boxH }),
+                    new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle },
+                    new A.NoFill()),
+                new P.TextBody(
+                    new A.BodyProperties { Wrap = A.TextWrappingValues.None, LeftInset = 0, RightInset = 0, TopInset = 0, BottomInset = 0,
+                                           Anchor = A.TextAnchoringTypeValues.Bottom },
+                    new A.ListStyle(),
+                    new A.Paragraph(
+                        new A.ParagraphProperties { Alignment = A.TextAlignmentTypeValues.Right },
+                        new A.Run(
+                            new A.RunProperties(new A.SolidFill(new A.RgbColorModelHex { Val = "B4B4B4" }),
+                                                new A.LatinFont { Typeface = "Arial" }) { Language = "en-US", FontSize = 600, Dirty = false },
+                            new A.Text(label)))));
+            tree.AppendChild(shape);
+            slide.Slide!.Save();
+        }
+    }
+
     // ---------------- Oxuma ----------------
 
     public IReadOnlyList<FoundTrace> Read(byte[] content, string fileName)
@@ -227,7 +363,7 @@ public sealed partial class DocumentMarker : IDocumentMarker
             {
                 using var doc = PresentationDocument.Open(ms, false);
                 ReadProperty(found, doc.CustomFilePropertiesPart);
-                var text = string.Concat(doc.PresentationPart?.SlideParts
+                var text = string.Join(" ", doc.PresentationPart?.SlideParts
                     .SelectMany(sp => sp.Slide?.Descendants<A.Text>().Select(t => t.Text) ?? Array.Empty<string>())
                     ?? Array.Empty<string>());
                 found.AddRange(ReadText(text).Select(f => f with { Where = "slaydların mətni" }));
@@ -239,6 +375,10 @@ public sealed partial class DocumentMarker : IDocumentMarker
                 var text = string.Concat(doc.MainDocumentPart?.Document?.Body?.Descendants<W.Text>().Select(t => t.Text)
                                          ?? Array.Empty<string>());
                 found.AddRange(ReadText(text).Select(f => f with { Where = "Word mətninin içi" }));
+                var footers = string.Join(" ", doc.MainDocumentPart?.FooterParts
+                    .SelectMany(fp => fp.Footer?.Descendants<W.Text>().Select(t => t.Text) ?? Array.Empty<string>())
+                    ?? Array.Empty<string>());
+                found.AddRange(ReadText(footers).Select(f => f with { Where = "səhifənin altındakı kod" }));
             }
         }
         else

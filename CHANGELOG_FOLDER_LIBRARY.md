@@ -22,6 +22,15 @@ sayt onu güzgü kimi göstərir (köçürmə yoxdur). Migration yoxdur.
 - docx: xüsusi xassə `MimeduTrace`; mətnin 8 yerinə sıfır enli simvollarla kod (U+2060 U+200D, 40 bit U+200B/U+200C,
   U+2060) — mətni kopyalayıb başqa fayla atsalar da qalır; sonda gizli (vanish) mətn.
 - pptx: xassə + hər slaydın (12-yə qədər) mətnində sıfır enli kod. xlsx: yalnız xassə. Köhnə .ppt/.doc saytdan verilmir.
+- **Çapda qalan kod (21.12.2026):** müəllimlər sənədi çap edib paylayır, vərəqin şəkli yayılanda fayl izləri itir.
+  Ona görə `MM-XXXX-XXXX` kodu (ad yox, yalnız kod) kağızda da görünür:
+  - PDF: sağ-alt küncdən əlavə sol kənarda şaquli, daha açıq ikinci nüsxə (künc kəsilsə də qalsın).
+  - docx: hər bölmənin footer-ində (default, titlePg varsa first, evenAndOddHeaders varsa even) sağda 5.5pt
+    açıq-boz kod, **kilidli content control** (`sdtContentLocked`, tag `MimeduTrace`) içində — adi istifadəçi silə bilmir.
+    Mövcud footer-in sonuna əlavə olunur; footer yoxdursa yaradılır.
+  - pptx: hər slaydın sağ-alt küncündə 6pt açıq-boz mətn qutusu (`spLocks`: seçmə/köçürmə/redaktə qadağası).
+  - Oxuma: docx footer mətni və slayd mətni də `LabelRegex` ilə yoxlanır.
+  - Admin yayılmış vərəqin şəklindən kodu oxuyub `trace-text`-ə yazır → müəllim tapılır.
 
 ## Endpoint-lər
 - `GET /api/v1/folders/{id}/library?parent=` → `FolderLibraryDto` (`Available=false` + mesaj: qoşulmayıb / Drive oxunmadı)
