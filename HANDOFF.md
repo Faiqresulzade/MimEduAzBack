@@ -335,4 +335,6 @@ Sayt:
 
 - **Qovluq sənədləri saytda + gizli iz** (20.12): ətraflı `CHANGELOG_FOLDER_LIBRARY.md`. Drive xidmət hesabı ilə oxunur (`GoogleDrive__ServiceAccountJson` Render env-də olmalıdır), hər endirmədə müəllimin izi; admin yayılmış faylı yükləyib sahibini tapır. Müəllimlərin birbaşa Drive girişi hələ açıqdır — istifadəçi əvvəl sayt variantını yoxlayıb sonra bağlayacaq. 21.12: Word/PowerPoint-ə də çapda qalan kod əlavə olundu (Word footer-də kilidli, PPT slayd küncündə), PDF-də sol kənarda ikinci kod.
 
+- **Şifrəni dəyiş** (22.12): `POST /auth/change-password`, saytda `/sifre` (Profil → «Şifrəni dəyiş»). Köhnə şifrə tələb olunur, digər sessiyalar bağlanır. Migration yoxdur. Google ilə açılmış hesabın şifrəsi yoxdur — 400. Unudulmuş şifrənin e-poçtla bərpası hələ yoxdur. Mobil tətbiqdə hələ yoxdur.
+
 **Sonraya saxlanılıb** (istifadəçi sayt işləri bitəndə xatırlatmağı istəyib): köməkçi (Əsrə xanım) üçün yalnız qovluqları və üzvləri görən ayrıca giriş.

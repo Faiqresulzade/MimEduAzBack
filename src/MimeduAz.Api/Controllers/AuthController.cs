@@ -88,6 +88,18 @@ public sealed class AuthController : ControllerBase
         Ok(await _auth.UpdatePhoneAsync(request, ct));
 
     /// <summary>
+    /// Şifrəni dəyişir. Bütün köhnə sessiyalar bağlanır, bu cihaz üçün yeni token cütü qaytarılır.
+    /// </summary>
+    [HttpPost("change-password")]
+    [Authorize]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<AuthResponse>> ChangePassword(ChangePasswordRequest request, CancellationToken ct) =>
+        Ok(await _auth.ChangePasswordAsync(request, ct));
+
+    /// <summary>
     /// Şagird hesabını müəllif hesabına yüksəldir — bundan sonra Resurs Bankına
     /// material yükləyib sata bilər. Artıq müəllifdirsə heç nə dəyişmir.
     /// Yeni rol növbəti token-də əks olunur, ona görə sonra /auth/refresh çağırılmalıdır.

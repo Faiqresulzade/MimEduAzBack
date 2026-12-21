@@ -374,6 +374,7 @@ Bütün endpoint-lər `/api/v1/` prefiksi ilə.
 | POST | `/auth/refresh` | Publik |
 | POST | `/auth/logout` | Publik |
 | GET | `/auth/me` | Authorize |
+| POST | `/auth/change-password` | Authorize |
 | POST | `/auth/become-author` | Authorize |
 
 ### Resurslar

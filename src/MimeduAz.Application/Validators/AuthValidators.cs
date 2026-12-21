@@ -40,6 +40,24 @@ public sealed class LoginRequestValidator : AbstractValidator<LoginRequest>
     }
 }
 
+public sealed class ChangePasswordRequestValidator : AbstractValidator<ChangePasswordRequest>
+{
+    public ChangePasswordRequestValidator()
+    {
+        RuleFor(x => x.CurrentPassword).NotEmpty().WithMessage("Hazırkı şifrəni yazın.");
+
+        // Identity qaydaları ilə eynidir (DependencyInjection: rəqəm və kiçik latın hərfi).
+        RuleFor(x => x.NewPassword)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Yeni şifrəni yazın.")
+            .MinimumLength(8).WithMessage("Yeni şifrə ən azı 8 simvol olmalıdır.")
+            .MaximumLength(128).WithMessage("Yeni şifrə 128 simvoldan uzun ola bilməz.")
+            .Matches("[a-z]").WithMessage("Yeni şifrədə ən azı bir kiçik latın hərfi (a-z) olmalıdır.")
+            .Matches("[0-9]").WithMessage("Yeni şifrədə ən azı bir rəqəm olmalıdır.")
+            .NotEqual(x => x.CurrentPassword).WithMessage("Yeni şifrə hazırkı şifrədən fərqli olmalıdır.");
+    }
+}
+
 public sealed class RefreshTokenRequestValidator : AbstractValidator<RefreshTokenRequest>
 {
     public RefreshTokenRequestValidator() =>

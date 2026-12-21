@@ -289,6 +289,55 @@ public sealed class AuthService : IAuthService
         return ToDto(user, await _userManager.GetRolesAsync(user));
     }
 
+    public async Task<AuthResponse> ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
+                   ?? throw new NotFoundException("İstifadəçi tapılmadı.");
+
+        if (!await _userManager.HasPasswordAsync(user))
+        {
+            throw new BadRequestException("Bu hesab Google ilə açılıb, saytda şifrəsi yoxdur. Google ilə daxil olmağa davam edin.");
+        }
+
+        // Açıq qalmış sessiyadan şifrənin təxmin edilməsinin qarşısı: 5 səhv cəhddən sonra 5 dəqiqə
+        // gözləmə (Identity defoltu). Girişə təsir etmir - LoginAsync bu kilidi yoxlamır.
+        if (await _userManager.IsLockedOutAsync(user))
+        {
+            throw new TooManyRequestsException("Çox sayda səhv cəhd oldu. Bir neçə dəqiqə sonra yenidən yoxlayın.");
+        }
+
+        // 401 yox, 400: 401 saytda token yenilənməsini işə salır və sorğu təkrarlanır.
+        if (!await _userManager.CheckPasswordAsync(user, request.CurrentPassword))
+        {
+            await _userManager.AccessFailedAsync(user);
+            throw new ValidationFailedException("currentPassword", "Hazırkı şifrə yanlışdır.");
+        }
+
+        var changed = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!changed.Succeeded)
+        {
+            throw new ValidationFailedException(ToErrorDictionary(changed));
+        }
+
+        await _userManager.ResetAccessFailedCountAsync(user);
+
+        // Digər cihazlardakı sessiyalar bağlanır; onların access token-i öz qısa müddəti bitəndə sönür.
+        var now = DateTime.UtcNow;
+        var tokens = await _db.RefreshTokens
+            .Where(t => t.UserId == userId && t.RevokedAt == null)
+            .ToListAsync(ct);
+        foreach (var token in tokens)
+        {
+            token.RevokedAt = now;
+        }
+
+        // Ləğv və yeni token eyni SaveChanges-də yazılır.
+        var response = await BuildAuthResponseAsync(user, ct);
+        _logger.LogInformation("İstifadəçi şifrəsini dəyişdi. UserId: {UserId}", user.Id);
+        return response;
+    }
+
     public async Task DeleteCurrentAccountAsync(CancellationToken ct)
     {
         var userId = _currentUser.RequireUserId();

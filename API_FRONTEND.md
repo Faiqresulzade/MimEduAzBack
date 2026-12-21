@@ -96,6 +96,14 @@ Xəta: `401` (token etibarsız/bitib/artıq istifadə olunub).
 // 204 No Content
 ```
 
+### `POST /auth/change-password` 🔒
+```ts
+{ currentPassword: string, newPassword: string }
+// 200 OK → AuthResponse (yeni access + yeni refresh — köhnələrin yerinə saxlayın)
+```
+Bütün digər sessiyalar bağlanır. Xətalar: `400` (hazırkı şifrə yanlışdır, yeni şifrə zəifdir və ya hesab
+Google ilə açılıb, şifrəsi yoxdur), `429` (5 səhv cəhd — 5 dəqiqə gözləmə).
+
 ### `GET /auth/me` 🔒
 Cari istifadəçinin profili. `Authorization` header tələb olunur.
 ```ts

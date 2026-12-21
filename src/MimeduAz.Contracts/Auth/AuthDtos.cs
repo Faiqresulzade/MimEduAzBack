@@ -17,6 +17,9 @@ public sealed record RegisterRequest(
 
 public sealed record LoginRequest(string Email, string Password);
 
+/// <summary>Daxil olmuş istifadəçinin şifrəsini dəyişməsi.</summary>
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
 public sealed record RefreshTokenRequest(string RefreshToken);
 
 public sealed record LogoutRequest(string RefreshToken);

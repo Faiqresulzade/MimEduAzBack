@@ -23,6 +23,12 @@ public interface IAuthService
     Task<UserDto> UpdatePhoneAsync(UpdatePhoneRequest request, CancellationToken ct);
 
     /// <summary>
+    /// Hazırkı şifrəni yoxlayıb yenisi ilə əvəz edir, bütün köhnə sessiyaları bağlayır
+    /// və bu cihaz üçün yeni token cütü qaytarır.
+    /// </summary>
+    Task<AuthResponse> ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct);
+
+    /// <summary>
     /// Şagird hesabını müəllif (Teacher) hesabına yüksəldir ki, Resurs Bankına
     /// material yükləyə bilsin. Artıq müəllifdirsə heç nə dəyişmir (idempotent).
     /// </summary>
