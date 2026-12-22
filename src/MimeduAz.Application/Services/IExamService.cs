@@ -49,7 +49,7 @@ public interface IExamService
     /// <summary>Suallar düzgün cavablarla — redaktə və moderasiya üçün.</summary>
     Task<ExamContentDto> GetContentAsync(Guid id, CancellationToken ct);
 
-    /// <summary>Sınağı işləyənlər və sual üzrə təhlil (müəllif və admin).</summary>
+    /// <summary>Sınağı işləyənlər və sual üzrə təhlil (müəllif, admin və sınağı sinfinə verən müəllim — hərə yalnız öz siniflərini).</summary>
     Task<ExamResultsDto> GetResultsAsync(Guid id, CancellationToken ct);
 
     Task<IReadOnlyList<ExamClassDto>> GetClassesAsync(Guid examId, CancellationToken ct);
@@ -72,6 +72,9 @@ public interface IExamService
     Task<ExamImageDto> UploadQuestionImageAsync(Guid examId, ExamImageUpload image, CancellationToken ct);
 
     Task<IReadOnlyList<ExamDto>> GetMineAsync(CancellationToken ct);
+
+    /// <summary>Başqa müəllimlərin sınaqları ki, cari müəllim öz sinfinə verib.</summary>
+    Task<IReadOnlyList<ExamDto>> GetAssignedAsync(CancellationToken ct);
 
     /// <summary>Cari istifadəçinin satın aldığı sınaqlar.</summary>
     Task<IReadOnlyList<ExamDto>> GetPurchasedAsync(CancellationToken ct);

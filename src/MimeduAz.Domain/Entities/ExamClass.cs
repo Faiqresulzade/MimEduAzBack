@@ -12,6 +12,13 @@ public class ExamClass
     public Guid ExamId { get; set; }
     public Exam? Exam { get; set; }
 
+    /// <summary>
+    /// Sinfi yaradan müəllim — başqasının pulsuz sınağını da öz sinfinə verə bilir. Nəticəni yalnız o görür.
+    /// null — bu sütundan əvvəl yaradılıb, sınağın müəllifinindir.
+    /// </summary>
+    public Guid? OwnerId { get; set; }
+    public ApplicationUser? Owner { get; set; }
+
     /// <summary>Müəllimin verdiyi ad, məs. "7b".</summary>
     public string Name { get; set; } = string.Empty;
 

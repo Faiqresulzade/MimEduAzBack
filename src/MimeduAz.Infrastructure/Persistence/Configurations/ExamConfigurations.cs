@@ -138,6 +138,12 @@ public sealed class ExamClassConfiguration : IEntityTypeConfiguration<ExamClass>
             .HasForeignKey(c => c.ExamId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // Sinif sahibi ilə birlikdə silinir, sınağın müəllifinə keçmir.
+        builder.HasOne(c => c.Owner)
+            .WithMany()
+            .HasForeignKey(c => c.OwnerId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.HasMany(c => c.Attempts)
             .WithOne(a => a.Class)
             .HasForeignKey(a => a.ClassId)

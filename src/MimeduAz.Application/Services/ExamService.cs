@@ -105,9 +105,11 @@ public sealed partial class ExamService : IExamService
         var exam = await LoadWithContentAsync(id, tracking: false, ct);
 
         // Təsdiqlənməmiş sınağı yalnız müəllifi və admin görür.
+        // Sinfinə vermiş müəllim də görür — nəticələri əlindən çıxmasın.
         if (exam.Status != ExamStatus.Approved
             && !_currentUser.IsAdmin
-            && exam.AuthorId != _currentUser.UserId)
+            && exam.AuthorId != _currentUser.UserId
+            && !await MyClasses(id).AnyAsync(ct))
         {
             throw NotFoundException.For("Sınaq", id);
         }
@@ -141,6 +143,36 @@ public sealed partial class ExamService : IExamService
             .ToListAsync(ct);
 
         return await MapManyAsync(exams, ct);
+    }
+
+    public async Task<IReadOnlyList<ExamDto>> GetAssignedAsync(CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+
+        var counts = await _db.ExamClasses
+            .AsNoTracking()
+            .Where(c => c.OwnerId == userId && c.Exam!.AuthorId != userId)
+            .Select(c => new { c.ExamId, Count = c.Attempts.Count })
+            .ToListAsync(ct);
+
+        var mine = counts.GroupBy(c => c.ExamId).ToDictionary(g => g.Key, g => g.Sum(c => c.Count));
+        if (mine.Count == 0)
+        {
+            return Array.Empty<ExamDto>();
+        }
+
+        var ids = mine.Keys.ToList();
+        var exams = await _db.Exams
+            .AsNoTracking()
+            .Include(e => e.Author)
+            .Include(e => e.Sections)
+                .ThenInclude(s => s.Questions)
+            .Where(e => ids.Contains(e.Id))
+            .OrderByDescending(e => e.CreatedAt)
+            .ToListAsync(ct);
+
+        // Say yalnız öz siniflərinindir.
+        return exams.Select(e => e.ToDto(BuildView(e, new HashSet<Guid>()), mine[e.Id])).ToList();
     }
 
     public async Task<IReadOnlyList<ExamDto>> GetPurchasedAsync(CancellationToken ct)
@@ -265,6 +297,11 @@ public sealed partial class ExamService : IExamService
 
         if (isPrivate && !exam.IsPrivate)
         {
+            if (await OtherTeachersClasses(exam).AnyAsync(ct))
+            {
+                throw new ConflictException("Bu sınağı başqa müəllim öz sinfinə verib, onu yalnız sinif üçün etmək olmaz. Nüsxəsini çıxarın.");
+            }
+
             // Kataloqdan çıxarmaq alanlara və hesabla işləyənlərə nəticəni bağlayardı.
             if (await _db.ExamAttempts.AnyAsync(a => a.ExamId == id, ct)
                 || await _db.OrderItems.AnyAsync(oi => oi.ItemType == CatalogItemType.Exam && oi.ItemId == id, ct))
@@ -369,6 +406,11 @@ public sealed partial class ExamService : IExamService
         {
             throw new ConflictException(
                 $"Bu sınağı {attemptCount} nəfər verib, silinə bilməz. Əvəzinə məlumatlarını redaktə edin.");
+        }
+
+        if (await OtherTeachersClasses(exam).AnyAsync(c => c.Attempts.Any(), ct))
+        {
+            throw new ConflictException("Bu sınağı başqa müəllimin şagirdləri işləyib, silmək olmaz — onların nəticəsi də silinərdi.");
         }
 
         // Silinən sınaq kiminsə səbətində qalarsa ödəniş mərhələsində 404 verərdi.

@@ -55,15 +55,15 @@ public sealed partial class ExamService
     public async Task<ExamResultsDto> GetResultsAsync(Guid id, CancellationToken ct)
     {
         var exam = await LoadWithContentAsync(id, tracking: false, ct);
-        RequireOwnership(exam);
+        await RequireClassAccessAsync(exam, ct);
 
         var questions = Ordered(exam);
-        var classes = await _db.ExamClasses.AsNoTracking()
-            .Where(c => c.ExamId == id).OrderBy(c => c.CreatedAt).ToListAsync(ct);
+        var classes = await MyClasses(id).AsNoTracking().OrderBy(c => c.CreatedAt).ToListAsync(ct);
         var classNames = classes.ToDictionary(c => c.Id, c => c.Name);
 
+        var classIds = classes.Select(c => c.Id).ToList();
         var guests = await _db.ExamClassAttempts
-            .Where(a => a.Class!.ExamId == id).ToListAsync(ct);
+            .Where(a => classIds.Contains(a.ClassId)).ToListAsync(ct);
 
         // Vaxtı bitib, amma göndərilməyib (telefon söndü, internet kəsildi) — saxlanmış cavablarla bağlanır.
         var closed = guests.Where(IsOverdue).ToList();
@@ -77,9 +77,12 @@ public sealed partial class ExamService
             a.StartedAt, a.SubmittedAt, Elapsed(a.StartedAt, a.SubmittedAt),
             Normalize(a.Answers, questions.Count))).ToList();
 
-        var accounts = await _db.ExamAttempts.AsNoTracking()
-            .Include(a => a.User).Include(a => a.Answers)
-            .Where(a => a.ExamId == id).ToListAsync(ct);
+        // Saytdakı hesabı ilə işləyənlər sınağın müəllifinə aiddir, onu sinfinə verən müəllimə yox.
+        var accounts = IsAuthorOrAdmin(exam)
+            ? await _db.ExamAttempts.AsNoTracking()
+                .Include(a => a.User).Include(a => a.Answers)
+                .Where(a => a.ExamId == id).ToListAsync(ct)
+            : new List<ExamAttempt>();
 
         rows.AddRange(accounts.Select(a =>
         {
@@ -107,10 +110,9 @@ public sealed partial class ExamService
 
     public async Task<IReadOnlyList<ExamClassDto>> GetClassesAsync(Guid examId, CancellationToken ct)
     {
-        await RequireExamOwnershipAsync(examId, ct);
+        await RequireClassAccessAsync(await LoadExamAsync(examId, ct), ct);
 
-        var rows = await _db.ExamClasses.AsNoTracking()
-            .Where(c => c.ExamId == examId).OrderBy(c => c.CreatedAt)
+        var rows = await MyClasses(examId).AsNoTracking().OrderBy(c => c.CreatedAt)
             .Select(c => new { Class = c, Count = c.Attempts.Count })
             .ToListAsync(ct);
         return rows.Select(r => ToClassDto(r.Class, r.Count)).ToList();
@@ -118,14 +120,20 @@ public sealed partial class ExamService
 
     public async Task<ExamClassDto> CreateClassAsync(Guid examId, SaveExamClassRequest request, CancellationToken ct)
     {
-        var exam = await RequireExamOwnershipAsync(examId, ct);
+        var exam = await LoadExamAsync(examId, ct);
+        if (!IsAuthorOrAdmin(exam) && !IsShareable(exam))
+        {
+            throw new ForbiddenException(exam.IsPaid
+                ? "Ödənişli sınağı hələlik yalnız müəllifi sinfinə verə bilər."
+                : "Bu sınağı sinfə vermək olmaz.");
+        }
 
         if (exam.Status == ExamStatus.Rejected)
         {
             throw new BadRequestException("Rədd edilmiş sınağı sinfə vermək olmaz. Əvvəlcə düzəldin.");
         }
 
-        if (await _db.ExamClasses.CountAsync(c => c.ExamId == examId, ct) >= MaxClassesPerExam)
+        if (await MyClasses(examId).CountAsync(ct) >= MaxClassesPerExam)
         {
             throw new BadRequestException($"Bir sınaq üçün ən çoxu {MaxClassesPerExam} sinif yaratmaq olar.");
         }
@@ -133,6 +141,7 @@ public sealed partial class ExamService
         var entity = new ExamClass
         {
             ExamId = examId,
+            OwnerId = _currentUser.RequireUserId(),
             Name = CleanName(request.Name, "Sinfin adını yazın, məsələn: 7b."),
             Code = await NewCodeAsync(ct),
             IsOpen = true,
@@ -187,16 +196,17 @@ public sealed partial class ExamService
         var (entity, exam) = await LoadByCodeAsync(code, ct);
 
         return new ClassExamDto(
-            entity.Code, exam.Name, exam.Subject, entity.Name, exam.Author?.FullName ?? string.Empty,
+            entity.Code, exam.Name, exam.Subject, entity.Name,
+            (entity.Owner ?? exam.Author)?.FullName ?? string.Empty,
             exam.Sections.Sum(s => s.Questions.Count), exam.DurationMinutes,
-            entity.IsOpen && exam.Status != ExamStatus.Rejected);
+            CanStart(entity, exam));
     }
 
     public async Task<ClassAttemptDto> StartClassExamAsync(string code, StartClassExamRequest request, CancellationToken ct)
     {
         var (entity, exam) = await LoadByCodeAsync(code, ct);
 
-        if (!entity.IsOpen || exam.Status == ExamStatus.Rejected)
+        if (!CanStart(entity, exam))
         {
             throw new ConflictException("Müəllim bu sınağı bağlayıb.");
         }
@@ -374,35 +384,73 @@ public sealed partial class ExamService
         }
     }
 
-    private async Task<Exam> RequireExamOwnershipAsync(Guid examId, CancellationToken ct)
+    private async Task<Exam> LoadExamAsync(Guid examId, CancellationToken ct) =>
+        await _db.Exams.AsNoTracking().FirstOrDefaultAsync(e => e.Id == examId, ct)
+        ?? throw NotFoundException.For("Sınaq", examId);
+
+    private bool IsAuthorOrAdmin(Exam exam) => exam.AuthorId == _currentUser.UserId || _currentUser.IsAdmin;
+
+    /// <summary>Hər müəllimin öz sinfinə verə biləcəyi hazır sınaq: kataloqda olan pulsuz sınaq.</summary>
+    private static bool IsShareable(Exam exam) =>
+        exam is { Status: ExamStatus.Approved, IsPaid: false, IsPrivate: false, TrainingId: null };
+
+    /// <summary>
+    /// Cari müəllimin bu sınaq üzrə sinifləri. Admin də başqasının sinfini görmür —
+    /// şagirdlərin nəticəsi yalnız öz müəlliminindir.
+    /// </summary>
+    private IQueryable<ExamClass> MyClasses(Guid examId)
     {
-        var exam = await _db.Exams.AsNoTracking().FirstOrDefaultAsync(e => e.Id == examId, ct)
-                   ?? throw NotFoundException.For("Sınaq", examId);
-        RequireOwnership(exam);
-        return exam;
+        var userId = _currentUser.UserId;
+        return _db.ExamClasses.Where(c => c.ExamId == examId && userId != null
+            && (c.OwnerId == userId || (c.OwnerId == null && c.Exam!.AuthorId == userId)));
     }
+
+    private IQueryable<ExamClass> OtherTeachersClasses(Exam exam) =>
+        _db.ExamClasses.Where(c => c.ExamId == exam.Id && c.OwnerId != null && c.OwnerId != exam.AuthorId);
+
+    /// <summary>Müəllif sınağı sonradan dəyişsə də, onu sinfinə vermiş müəllim nəticələrini görür.</summary>
+    private async Task RequireClassAccessAsync(Exam exam, CancellationToken ct)
+    {
+        if (IsAuthorOrAdmin(exam) || IsShareable(exam) || await MyClasses(exam.Id).AnyAsync(ct)) return;
+        throw new ForbiddenException("Bu sınağı yalnız müəllifi və ya admin idarə edə bilər.");
+    }
+
+    private void RequireClassOwner(ExamClass entity)
+    {
+        if ((entity.OwnerId ?? entity.Exam!.AuthorId) != _currentUser.UserId)
+        {
+            throw new ForbiddenException("Bu sinif başqa müəllimindir.");
+        }
+    }
+
+    /// <summary>Başqasının sınağı yenidən moderasiyaya düşübsə, təsdiqlənənə qədər yeni şagird başlamır.</summary>
+    private static bool CanStart(ExamClass entity, Exam exam) =>
+        entity.IsOpen && (entity.OwnerId is null || entity.OwnerId == exam.AuthorId
+            ? exam.Status != ExamStatus.Rejected
+            : exam.Status == ExamStatus.Approved);
 
     private async Task<ExamClass> LoadClassAsync(Guid classId, CancellationToken ct)
     {
         var entity = await _db.ExamClasses.Include(c => c.Exam).FirstOrDefaultAsync(c => c.Id == classId, ct)
                      ?? throw NotFoundException.For("Sinif", classId);
-        RequireOwnership(entity.Exam!);
+        RequireClassOwner(entity);
         return entity;
     }
 
     private async Task<(ExamClassAttempt, Exam)> LoadOwnedAttemptAsync(Guid attemptId, CancellationToken ct)
     {
-        var attempt = await _db.ExamClassAttempts.Include(a => a.Class).FirstOrDefaultAsync(a => a.Id == attemptId, ct)
+        var attempt = await _db.ExamClassAttempts.Include(a => a.Class).ThenInclude(c => c!.Exam)
+                          .FirstOrDefaultAsync(a => a.Id == attemptId, ct)
                       ?? throw NotFoundException.For("Sınaq cəhdi", attemptId);
+        RequireClassOwner(attempt.Class!);
         var exam = await LoadWithContentAsync(attempt.Class!.ExamId, tracking: false, ct);
-        RequireOwnership(exam);
         return (attempt, exam);
     }
 
     private async Task<(ExamClass, Exam)> LoadByCodeAsync(string code, CancellationToken ct)
     {
         var clean = (code ?? string.Empty).Trim().ToUpperInvariant();
-        var entity = await _db.ExamClasses.AsNoTracking().FirstOrDefaultAsync(c => c.Code == clean, ct)
+        var entity = await _db.ExamClasses.AsNoTracking().Include(c => c.Owner).FirstOrDefaultAsync(c => c.Code == clean, ct)
                      ?? throw new NotFoundException("Belə sinif kodu yoxdur. Kodu müəlliminlə yoxla.");
         return (entity, await LoadWithContentAsync(entity.ExamId, tracking: false, ct));
     }

@@ -743,6 +743,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("ShowAnswers")
                         .HasColumnType("boolean");
 
@@ -752,6 +755,8 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("ExamId");
+
+                    b.HasIndex("OwnerId");
 
                     b.ToTable("exam_classes", (string)null);
                 });
@@ -2112,7 +2117,14 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("MimeduAz.Domain.Entities.ApplicationUser", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.Navigation("Exam");
+
+                    b.Navigation("Owner");
                 });
 
             modelBuilder.Entity("MimeduAz.Domain.Entities.ExamClassAttempt", b =>

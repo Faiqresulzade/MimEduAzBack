@@ -841,6 +841,11 @@ Max **5 MB**, `.jpg/.jpeg/.png/.webp`.
 ### `GET /exams/mine` 🔒
 Müəllimin öz sınaqları (bütün statuslar daxil) — `ExamDto[]`.
 
+### `GET /exams/assigned` 🔒 (Teacher / Admin)
+Başqa müəllimlərin pulsuz sınaqları ki, cari müəllim öz sinfinə verib — `ExamDto[]` (`attemptCount` yalnız öz şagirdləri).
+Sinfə vermək: `POST /exams/{id}/classes` — öz sınağı və ya təsdiqlənmiş pulsuz sınaq (ödənişli → 403).
+`GET /exams/{id}/results` və `/classes` hər müəllimə yalnız öz siniflərini qaytarır.
+
 ### `GET /exams/purchased` 🔒
 Satın alınmış sınaqlar — `ExamDto[]`.
 

@@ -194,7 +194,10 @@ public sealed class ExamsController : ControllerBase
     public async Task<ActionResult<ExamContentDto>> Content(Guid id, CancellationToken ct) =>
         Ok(await _exams.GetContentAsync(id, ct));
 
-    /// <summary>Sınağı kim işləyib, neçə bal yığıb, hansı suala necə cavab verib (müəllif və admin).</summary>
+    /// <summary>
+    /// Sınağı kim işləyib, neçə bal yığıb, hansı suala necə cavab verib. Hər müəllim yalnız öz siniflərini
+    /// görür; saytdakı hesabı ilə işləyənləri yalnız müəllif və admin.
+    /// </summary>
     [HttpGet("{id:guid}/results")]
     [Authorize(Roles = AppRoles.AuthorRoles)]
     [ProducesResponseType(typeof(ExamResultsDto), StatusCodes.Status200OK)]
@@ -207,7 +210,10 @@ public sealed class ExamsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ExamClassDto>>> Classes(Guid id, CancellationToken ct) =>
         Ok(await _exams.GetClassesAsync(id, ct));
 
-    /// <summary>Sınağı sinfə verir: şagirdlər kodla, hesab açmadan işləyir.</summary>
+    /// <summary>
+    /// Sınağı sinfə verir: şagirdlər kodla, hesab açmadan işləyir. Öz sınağını və ya
+    /// başqa müəllimin təsdiqlənmiş pulsuz sınağını vermək olar.
+    /// </summary>
     [HttpPost("{id:guid}/classes")]
     [Authorize(Roles = AppRoles.AuthorRoles)]
     [ProducesResponseType(typeof(ExamClassDto), StatusCodes.Status200OK)]
@@ -254,6 +260,13 @@ public sealed class ExamsController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<ExamDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ExamDto>>> Mine(CancellationToken ct) =>
         Ok(await _exams.GetMineAsync(ct));
+
+    /// <summary>Başqa müəllimlərin hazır sınaqları ki, cari müəllim öz sinfinə verib.</summary>
+    [HttpGet("assigned")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(typeof(IReadOnlyList<ExamDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ExamDto>>> Assigned(CancellationToken ct) =>
+        Ok(await _exams.GetAssignedAsync(ct));
 
     /// <summary>Cari istifadəçinin satın aldığı sınaqlar.</summary>
     [HttpGet("purchased")]
