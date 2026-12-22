@@ -65,6 +65,9 @@ public class ExamClassAttempt
     /// </summary>
     public int[] Answers { get; set; } = Array.Empty<int>();
 
+    /// <summary>Açıq sualların cavabları, sualların sırası ilə; boş — cavabsız. Açıq sual yoxdursa null.</summary>
+    public string[]? TextAnswers { get; set; }
+
     public int CorrectCount { get; set; }
     public int QuestionCount { get; set; }
     public int ScorePercent { get; set; }

@@ -1,3 +1,5 @@
+using MimeduAz.Domain.Enums;
+
 namespace MimeduAz.Domain.Entities;
 
 /// <summary>
@@ -30,6 +32,17 @@ public class ExamQuestion
 
     /// <summary>Düzgün variantın <see cref="Options"/> içindəki indeksi. Sınaq gedərkən API cavabında HEÇ VAXT göndərilmir.</summary>
     public int CorrectOptionIndex { get; set; }
+
+    public ExamQuestionKind Kind { get; set; } = ExamQuestionKind.Closed;
+
+    /// <summary>Açıq sualın düzgün cavabı: 12,5 · 1,2,4 · 1-a,c; 2-b. Sınaq gedərkən HEÇ VAXT göndərilmir.</summary>
+    public string? CorrectAnswer { get; set; }
+
+    /// <summary>Müəllimin yazdığı nümunə («belə yazın»). null — tipin hazır nümunəsi göstərilir.</summary>
+    public string? AnswerHint { get; set; }
+
+    /// <summary>Seçim sualında ardıcıllıq vacibdir (2,1,3 ≠ 1,2,3).</summary>
+    public bool OrderMatters { get; set; }
 
     public ICollection<ExamAnswer> Answers { get; set; } = new List<ExamAnswer>();
 }

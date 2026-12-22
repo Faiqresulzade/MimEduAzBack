@@ -94,7 +94,14 @@ public sealed record ExamRunQuestionDto(
     string QuestionText,
     /// <summary>Sual şəklinin publik URL-i (varsa). Düsturlu/qrafikli suallar üçün.</summary>
     string? ImageUrl,
-    IReadOnlyList<string> Options);
+    /// <summary>Açıq sualda boşdur.</summary>
+    IReadOnlyList<string> Options,
+    ExamQuestionKind Kind = ExamQuestionKind.Closed,
+    /// <summary>Açıq sualda cavabın yazılış nümunəsi (düzgün cavab deyil).</summary>
+    string? AnswerHint = null,
+    bool OrderMatters = false,
+    /// <summary>Uyğunluqda sol bəndlər — hərəsi üçün bir xana. Cavab «1-a,c; 2-b» kimi göndərilir.</summary>
+    IReadOnlyList<string>? MatchKeys = null);
 
 public sealed class SubmitExamRequest
 {
@@ -107,6 +114,9 @@ public sealed class SubmitExamAnswerRequest
 
     /// <summary>Seçilmiş variantın indeksi. Sual cavabsız buraxılıbsa null göndərin.</summary>
     public int? SelectedIndex { get; set; }
+
+    /// <summary>Açıq sualın cavabı.</summary>
+    public string? AnswerText { get; set; }
 }
 
 // ---------------------------------------------------------------- Nəticə
@@ -166,7 +176,10 @@ public sealed record ExamAnswerReviewDto(
     IReadOnlyList<string> Options,
     int CorrectOptionIndex,
     int? SelectedIndex,
-    bool IsCorrect);
+    bool IsCorrect,
+    ExamQuestionKind Kind = ExamQuestionKind.Closed,
+    string? AnswerText = null,
+    string? CorrectAnswer = null);
 
 // ---------------------------------------------------------------- Yaratma / redaktə
 
@@ -225,6 +238,12 @@ public sealed class CreateExamQuestionRequest
 
     public List<string> Options { get; set; } = new();
     public int CorrectOptionIndex { get; set; }
+
+    /// <summary>Göndərilməsə qapalı sualdır. Açıq tipdə <c>options</c> boş, <c>correctAnswer</c> dolu olur.</summary>
+    public ExamQuestionKind Kind { get; set; } = ExamQuestionKind.Closed;
+    public string? CorrectAnswer { get; set; }
+    public string? AnswerHint { get; set; }
+    public bool OrderMatters { get; set; }
 }
 
 /// <summary>Sınağın bütün bölmə və suallarını əvəz edir.</summary>
@@ -269,7 +288,11 @@ public sealed record ExamContentQuestionDto(
     string? ImagePath,
     string? ImageUrl,
     IReadOnlyList<string> Options,
-    int CorrectOptionIndex);
+    int CorrectOptionIndex,
+    ExamQuestionKind Kind = ExamQuestionKind.Closed,
+    string? CorrectAnswer = null,
+    string? AnswerHint = null,
+    bool OrderMatters = false);
 
 /// <summary>Sınağı işləyənlərin hamısı: hesabla işləyənlər və sinif kodu ilə işləyənlər.</summary>
 public sealed record ExamResultsDto(
@@ -295,14 +318,19 @@ public sealed record ExamResultRowDto(
     DateTime StartedAt,
     DateTime? SubmittedAt,
     int ElapsedSeconds,
-    /// <summary>Sualların sırası ilə seçilmiş variant; -1 — cavabsız.</summary>
-    IReadOnlyList<int> Answers);
+    /// <summary>Sualların sırası ilə seçilmiş variant; -1 — cavabsız. Açıq sualda 0 — düz, 1 — səhv.</summary>
+    IReadOnlyList<int> Answers,
+    /// <summary>Açıq suallarda yazılan cavab, sualların sırası ilə; sınaqda açıq sual yoxdursa null.</summary>
+    IReadOnlyList<string>? Texts = null);
 
 public sealed record ExamQuestionStatDto(
     string Subject,
     string QuestionText,
     string? ImageUrl,
-    int CorrectOptionIndex);
+    /// <summary>Açıq sualda həmişə 0 (bax <see cref="ExamResultRowDto.Answers"/>).</summary>
+    int CorrectOptionIndex,
+    ExamQuestionKind Kind = ExamQuestionKind.Closed,
+    string? CorrectAnswer = null);
 
 public sealed record ExamClassDto(
     Guid Id,
@@ -346,7 +374,9 @@ public sealed record ClassAttemptDto(
     ExamRunDto? Run,
     /// <summary>Serverdə saxlanmış cavablar (sual id → variant) — səhifə yenilənəndə bərpa üçün.</summary>
     IReadOnlyDictionary<Guid, int> SavedAnswers,
-    ClassFinishDto? Finish);
+    ClassFinishDto? Finish,
+    /// <summary>Açıq sualların saxlanmış cavabları.</summary>
+    IReadOnlyDictionary<Guid, string>? SavedTexts = null);
 
 public sealed record ClassFinishDto(
     int ScorePercent,

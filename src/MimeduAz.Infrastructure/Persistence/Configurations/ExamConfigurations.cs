@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MimeduAz.Domain.Entities;
+using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Infrastructure.Persistence.Configurations;
 
@@ -78,6 +79,11 @@ public sealed class ExamQuestionConfiguration : IEntityTypeConfiguration<ExamQue
         // Variantlar Postgres-in doğma text[] massivində saxlanılır.
         builder.Property(q => q.Options).HasColumnType("text[]");
 
+        builder.Property(q => q.Kind).IsRequired().HasConversion<string>().HasMaxLength(20)
+            .HasDefaultValue(ExamQuestionKind.Closed).HasSentinel(ExamQuestionKind.Closed);
+        builder.Property(q => q.CorrectAnswer).HasMaxLength(200);
+        builder.Property(q => q.AnswerHint).HasMaxLength(100);
+
         builder.HasMany(q => q.Answers)
             .WithOne(a => a.Question)
             .HasForeignKey(a => a.QuestionId)
@@ -117,6 +123,8 @@ public sealed class ExamAnswerConfiguration : IEntityTypeConfiguration<ExamAnswe
     {
         builder.ToTable("exam_answers");
         builder.HasKey(a => a.Id);
+
+        builder.Property(a => a.AnswerText).HasMaxLength(200);
 
         // Eyni sual bir cəhddə yalnız bir dəfə cavablandırıla bilər.
         builder.HasIndex(a => new { a.AttemptId, a.QuestionId }).IsUnique();
@@ -161,6 +169,7 @@ public sealed class ExamClassAttemptConfiguration : IEntityTypeConfiguration<Exa
         builder.Property(a => a.NameKey).IsRequired().HasMaxLength(60);
         builder.Property(a => a.Status).IsConcurrencyToken().IsRequired().HasConversion<string>().HasMaxLength(20);
         builder.Property(a => a.Answers).HasColumnType("integer[]");
+        builder.Property(a => a.TextAnswers).HasColumnType("text[]");
         builder.HasIndex(a => a.Token).IsUnique();
         builder.HasIndex(a => new { a.ClassId, a.NameKey }).IsUnique();
     }

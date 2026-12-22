@@ -1,5 +1,6 @@
 using FluentValidation;
 using MimeduAz.Contracts.Exams;
+using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Validators;
 
@@ -96,6 +97,9 @@ public sealed class CreateExamQuestionRequestValidator : AbstractValidator<Creat
         RuleFor(x => x.QuestionText).MaximumLength(2000);
         RuleFor(x => x.ImagePath).MaximumLength(400);
 
+        // Açıq sualın cavabını ExamService yoxlayır (OpenAnswer).
+        When(x => x.Kind == ExamQuestionKind.Closed, () =>
+        {
         RuleFor(x => x.Options)
             .Must(o => o.Count >= 2).WithMessage("Hər sualda ən azı iki variant olmalıdır.")
             .Must(o => o.All(text => !string.IsNullOrWhiteSpace(text)))
@@ -108,6 +112,7 @@ public sealed class CreateExamQuestionRequestValidator : AbstractValidator<Creat
         RuleFor(x => x)
             .Must(q => q.Options.Count == 0 || q.CorrectOptionIndex < q.Options.Count)
             .WithMessage("Düzgün variantın indeksi variant siyahısından kənardadır.");
+        });
     }
 }
 

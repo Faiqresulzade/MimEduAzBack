@@ -1,3 +1,5 @@
+using MimeduAz.Domain.Enums;
+
 namespace MimeduAz.Contracts.Exams;
 
 /// <summary>Hazır testdən oxunan bir sual. Müəllim yoxlayana qədər heç yerdə saxlanmır.</summary>
@@ -9,11 +11,15 @@ public sealed record ExamImportQuestionDto(
     /// <summary>Sual şəkil, qrafik və ya sxem olmadan anlaşılmır.</summary>
     bool HasPicture,
     /// <summary>Word faylındakı şəklin nömrəsi (<c>[ŞƏKİL 3]</c> → 3), varsa.</summary>
-    int? PictureNo);
+    int? PictureNo,
+    ExamQuestionKind Kind = ExamQuestionKind.Closed,
+    /// <summary>Açıq sualın sənəddəki cavabı; yoxdursa null.</summary>
+    string? CorrectAnswer = null,
+    bool OrderMatters = false);
 
 public sealed record ExamImportDto(
     IReadOnlyList<ExamImportQuestionDto> Questions,
-    /// <summary>Variantı olmayan (açıq) sualların sayı — sınağa düşmür.</summary>
+    /// <summary>Yazılı həll tələb edən sualların sayı — sınağa düşmür.</summary>
     int SkippedOpen,
     /// <summary>AI-ın qeydi (kəsilmiş səhifə, oxunmayan sual və s.), yoxdursa boş.</summary>
     string Note);

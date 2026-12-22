@@ -604,15 +604,18 @@ public sealed partial class ExamService : IExamService
 
         var selections = request.Answers
             .GroupBy(a => a.QuestionId)
-            .ToDictionary(g => g.Key, g => g.Last().SelectedIndex);
+            .ToDictionary(g => g.Key, g => g.Last());
 
         var questionIds = questions.Select(q => q.Id).ToHashSet();
         var correctCount = 0;
 
         foreach (var question in questions)
         {
-            var selected = selections.GetValueOrDefault(question.Id);
-            var isCorrect = selected is not null && selected == question.CorrectOptionIndex;
+            var sent = selections.GetValueOrDefault(question.Id);
+            var closed = question.Kind == ExamQuestionKind.Closed;
+            var selected = closed ? sent?.SelectedIndex : null;
+            var text = closed ? null : OpenAnswer.Clean(sent?.AnswerText);
+            var isCorrect = OpenAnswer.IsCorrect(question, selected, text);
 
             if (isCorrect)
             {
@@ -626,6 +629,7 @@ public sealed partial class ExamService : IExamService
                 AttemptId = attempt.Id,
                 QuestionId = question.Id,
                 SelectedIndex = selected,
+                AnswerText = text,
                 IsCorrect = isCorrect
             });
         }
@@ -961,7 +965,11 @@ public sealed partial class ExamService : IExamService
                         q.OrderIndex,
                         q.QuestionText,
                         q.ImagePath is null ? null : _files.GetPublicUrl(q.ImagePath),
-                        q.Options))
+                        q.Options,
+                        q.Kind,
+                        q.Kind == ExamQuestionKind.Closed ? null : OpenAnswer.Hint(q),
+                        q.OrderMatters,
+                        q.Kind == ExamQuestionKind.Match ? OpenAnswer.MatchKeys(q) : null))
                     .ToList()))
             .ToList();
 
@@ -1006,7 +1014,10 @@ public sealed partial class ExamService : IExamService
                             q.Options,
                             q.CorrectOptionIndex,
                             answer?.SelectedIndex,
-                            answer?.IsCorrect ?? false);
+                            answer?.IsCorrect ?? false,
+                            q.Kind,
+                            answer?.AnswerText,
+                            q.CorrectAnswer);
                     })
                     .ToList();
 
@@ -1067,6 +1078,7 @@ public sealed partial class ExamService : IExamService
             var questionIndex = 0;
             foreach (var questionRequest in sectionRequest.Questions)
             {
+                var open = questionRequest.Kind != ExamQuestionKind.Closed;
                 _db.ExamQuestions.Add(new ExamQuestion
                 {
                     SectionId = section.Id,
@@ -1075,8 +1087,14 @@ public sealed partial class ExamService : IExamService
                     ImagePath = string.IsNullOrWhiteSpace(questionRequest.ImagePath)
                         ? null
                         : questionRequest.ImagePath.Trim(),
-                    Options = questionRequest.Options.Select(o => o.Trim()).ToList(),
-                    CorrectOptionIndex = questionRequest.CorrectOptionIndex
+                    Options = open ? new List<string>() : questionRequest.Options.Select(o => o.Trim()).ToList(),
+                    CorrectOptionIndex = open ? -1 : questionRequest.CorrectOptionIndex,
+                    Kind = questionRequest.Kind,
+                    CorrectAnswer = open ? questionRequest.CorrectAnswer!.Trim() : null,
+                    AnswerHint = open && !string.IsNullOrWhiteSpace(questionRequest.AnswerHint)
+                        ? questionRequest.AnswerHint.Trim()
+                        : null,
+                    OrderMatters = questionRequest.Kind == ExamQuestionKind.Choice && questionRequest.OrderMatters
                 });
             }
         }
@@ -1107,6 +1125,12 @@ public sealed partial class ExamService : IExamService
                         "questionText", "Sual ya mətn, ya da şəkil ehtiva etməlidir.");
                 }
 
+                if (question.Kind != ExamQuestionKind.Closed)
+                {
+                    ValidateOpen(question);
+                    continue;
+                }
+
                 if (question.Options.Count < 2)
                 {
                     throw new ValidationFailedException(
@@ -1119,6 +1143,27 @@ public sealed partial class ExamService : IExamService
                         "correctOptionIndex", "Düzgün variantın indeksi variant siyahısından kənardadır.");
                 }
             }
+        }
+    }
+
+    private static void ValidateOpen(CreateExamQuestionRequest question)
+    {
+        if (OpenAnswer.Error(question.Kind, question.CorrectAnswer) is { } error)
+        {
+            throw new ValidationFailedException("correctAnswer", error);
+        }
+
+        if (string.IsNullOrWhiteSpace(question.AnswerHint)) return;
+
+        if (question.AnswerHint.Trim().Length > OpenAnswer.MaxHintLength)
+        {
+            throw new ValidationFailedException("answerHint", "Nümunə çox uzundur.");
+        }
+
+        if (OpenAnswer.Same(question.Kind, question.CorrectAnswer, question.AnswerHint, question.OrderMatters))
+        {
+            throw new ValidationFailedException(
+                "answerHint", "Nümunə düzgün cavabın özüdür, şagird onu görəcək. Başqa nümunə yazın.");
         }
     }
 

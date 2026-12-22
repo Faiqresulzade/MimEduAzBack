@@ -46,7 +46,8 @@ public sealed partial class ExamService
                     s.Questions
                         .OrderBy(q => q.OrderIndex)
                         .Select(q => new ExamContentQuestionDto(
-                            q.QuestionText, q.ImagePath, ImageUrl(q), q.Options, q.CorrectOptionIndex))
+                            q.QuestionText, q.ImagePath, ImageUrl(q), q.Options, q.CorrectOptionIndex,
+                            q.Kind, q.CorrectAnswer, q.AnswerHint, q.OrderMatters))
                         .ToList()))
                 .ToList(),
             exam.TrainingId);
@@ -70,12 +71,14 @@ public sealed partial class ExamService
         foreach (var attempt in closed) Grade(attempt, questions, attempt.ExpiresAt);
         if (closed.Count > 0) await SaveAttemptAsync(ct);
 
+        var hasOpen = questions.Any(q => q.Kind != ExamQuestionKind.Closed);
         var rows = guests.Select(a => new ExamResultRowDto(
             a.Id, a.StudentName, a.ClassId, classNames[a.ClassId], a.Status,
             a.ScorePercent, a.CorrectCount, questions.Count,
             a.Status != ExamAttemptStatus.InProgress && a.ScorePercent >= exam.PassPercent,
             a.StartedAt, a.SubmittedAt, Elapsed(a.StartedAt, a.SubmittedAt),
-            Normalize(a.Answers, questions.Count))).ToList();
+            questions.Select((q, i) => Mark(q, IndexAt(a, i), TextAt(a, i))).ToList(),
+            hasOpen ? questions.Select((_, i) => TextAt(a, i) ?? string.Empty).ToList() : null)).ToList();
 
         // Saytdakı hesabı ilə işləyənlər sınağın müəllifinə aiddir, onu sinfinə verən müəllimə yox.
         var accounts = IsAuthorOrAdmin(exam)
@@ -86,14 +89,15 @@ public sealed partial class ExamService
 
         rows.AddRange(accounts.Select(a =>
         {
-            var selected = a.Answers.ToDictionary(x => x.QuestionId, x => x.SelectedIndex);
+            var given = a.Answers.ToDictionary(x => x.QuestionId);
             var overdue = a.Status == ExamAttemptStatus.InProgress && DateTime.UtcNow > a.ExpiresAt + SubmitGrace;
             return new ExamResultRowDto(
                 a.Id, a.User?.FullName ?? string.Empty, null, null,
                 overdue ? ExamAttemptStatus.Expired : a.Status,
                 a.ScorePercent, a.CorrectCount, questions.Count, a.Passed,
                 a.StartedAt, a.SubmittedAt, Elapsed(a.StartedAt, a.SubmittedAt),
-                questions.Select(q => selected.GetValueOrDefault(q.Id) ?? -1).ToList());
+                questions.Select(q => given.GetValueOrDefault(q.Id) is { } x ? Mark(q, x.SelectedIndex, x.AnswerText) : -1).ToList(),
+                hasOpen ? questions.Select(q => given.GetValueOrDefault(q.Id)?.AnswerText ?? string.Empty).ToList() : null);
         }));
 
         var counts = guests.GroupBy(a => a.ClassId).ToDictionary(g => g.Key, g => g.Count());
@@ -103,7 +107,9 @@ public sealed partial class ExamService
             rows.OrderByDescending(r => r.StartedAt).ToList(),
             exam.Sections.OrderBy(s => s.OrderIndex)
                 .SelectMany(s => s.Questions.OrderBy(q => q.OrderIndex)
-                    .Select(q => new ExamQuestionStatDto(s.Subject, q.QuestionText, ImageUrl(q), q.CorrectOptionIndex)))
+                    .Select(q => new ExamQuestionStatDto(
+                        s.Subject, q.QuestionText, ImageUrl(q),
+                        q.Kind == ExamQuestionKind.Closed ? q.CorrectOptionIndex : 0, q.Kind, q.CorrectAnswer)))
                 .ToList(),
             classes.Select(c => ToClassDto(c, counts.GetValueOrDefault(c.Id))).ToList());
     }
@@ -270,7 +276,7 @@ public sealed partial class ExamService
         var (attempt, exam) = await LoadByTokenAsync(token, ct);
         if (attempt.Status != ExamAttemptStatus.InProgress || IsOverdue(attempt)) return;
 
-        attempt.Answers = Collect(request, Ordered(exam));
+        Collect(attempt, request, Ordered(exam));
         await SaveAttemptAsync(ct);
     }
 
@@ -285,7 +291,7 @@ public sealed partial class ExamService
             var overdue = IsOverdue(attempt);
 
             // Vaxt keçibsə yeni cavab qəbul olunmur, vaxtında saxlanmış cavablar qiymətləndirilir.
-            if (!overdue) attempt.Answers = Collect(request, questions);
+            if (!overdue) Collect(attempt, request, questions);
             Grade(attempt, questions, overdue ? attempt.ExpiresAt : DateTime.UtcNow);
             if (!await SaveAttemptAsync(ct)) (attempt, exam) = await LoadByTokenAsync(token, ct);
         }
@@ -330,18 +336,37 @@ public sealed partial class ExamService
     private static int[] Normalize(int[] answers, int count) =>
         Enumerable.Range(0, count).Select(i => i < answers.Length ? answers[i] : -1).ToArray();
 
-    private static int[] Collect(SubmitExamRequest request, List<ExamQuestion> questions)
+    private static void Collect(ExamClassAttempt attempt, SubmitExamRequest request, List<ExamQuestion> questions)
     {
-        var selected = request.Answers.GroupBy(a => a.QuestionId).ToDictionary(g => g.Key, g => g.Last().SelectedIndex);
-        return questions
-            .Select(q => selected.GetValueOrDefault(q.Id) is { } index && index >= 0 && index < q.Options.Count ? index : -1)
+        var sent = request.Answers.GroupBy(a => a.QuestionId).ToDictionary(g => g.Key, g => g.Last());
+        attempt.Answers = questions
+            .Select(q => sent.GetValueOrDefault(q.Id)?.SelectedIndex is { } index && index >= 0 && index < q.Options.Count ? index : -1)
             .ToArray();
+        attempt.TextAnswers = questions.Any(q => q.Kind != ExamQuestionKind.Closed)
+            ? questions
+                .Select(q => q.Kind == ExamQuestionKind.Closed
+                    ? string.Empty
+                    : OpenAnswer.Clean(sent.GetValueOrDefault(q.Id)?.AnswerText) ?? string.Empty)
+                .ToArray()
+            : null;
+    }
+
+    private static int? IndexAt(ExamClassAttempt a, int i) => i < a.Answers.Length && a.Answers[i] >= 0 ? a.Answers[i] : null;
+
+    private static string? TextAt(ExamClassAttempt a, int i) =>
+        a.TextAnswers is { } texts && i < texts.Length ? OpenAnswer.Clean(texts[i]) : null;
+
+    /// <summary>Nəticə cədvəlinin işarəsi: qapalıda variantın yeri, açıqda 0 — düz, 1 — səhv, -1 — cavabsız.</summary>
+    private static int Mark(ExamQuestion q, int? index, string? text)
+    {
+        if (q.Kind == ExamQuestionKind.Closed) return index ?? -1;
+        return text is null ? -1 : OpenAnswer.IsCorrect(q, null, text) ? 0 : 1;
     }
 
     private static void Grade(ExamClassAttempt attempt, List<ExamQuestion> questions, DateTime submittedAt)
     {
-        var answers = Normalize(attempt.Answers, questions.Count);
-        attempt.CorrectCount = questions.Where((q, i) => answers[i] == q.CorrectOptionIndex).Count();
+        attempt.CorrectCount = questions
+            .Where((q, i) => OpenAnswer.IsCorrect(q, IndexAt(attempt, i), TextAt(attempt, i))).Count();
         attempt.QuestionCount = questions.Count;
         attempt.ScorePercent = questions.Count == 0
             ? 0
@@ -482,7 +507,11 @@ public sealed partial class ExamService
                 ? null
                 : new ClassFinishDto(
                     attempt.ScorePercent, attempt.CorrectCount, attempt.QuestionCount,
-                    entity.ShowAnswers ? BuildClassResult(exam, attempt) : null));
+                    entity.ShowAnswers ? BuildClassResult(exam, attempt) : null),
+            running
+                ? questions.Select((q, i) => (q.Id, Text: TextAt(attempt, i))).Where(x => x.Text is not null)
+                    .ToDictionary(x => x.Id, x => x.Text!)
+                : new Dictionary<Guid, string>());
     }
 
     private ExamResultDto BuildClassResult(Exam exam, ExamClassAttempt attempt) =>
@@ -492,7 +521,6 @@ public sealed partial class ExamService
     private static ExamAttempt AsExamAttempt(Exam exam, ExamClassAttempt a)
     {
         var questions = Ordered(exam);
-        var answers = Normalize(a.Answers, questions.Count);
         return new ExamAttempt
         {
             Id = a.Id,
@@ -508,8 +536,9 @@ public sealed partial class ExamService
             Answers = questions.Select((q, i) => new ExamAnswer
             {
                 QuestionId = q.Id,
-                SelectedIndex = answers[i] < 0 ? null : answers[i],
-                IsCorrect = answers[i] == q.CorrectOptionIndex
+                SelectedIndex = IndexAt(a, i),
+                AnswerText = TextAt(a, i),
+                IsCorrect = OpenAnswer.IsCorrect(q, IndexAt(a, i), TextAt(a, i))
             }).ToList()
         };
     }

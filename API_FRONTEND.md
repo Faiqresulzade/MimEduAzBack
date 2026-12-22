@@ -805,6 +805,10 @@ adminlərə e-poçt gedir).
 
 > **Sual ya mətn, ya şəkil ehtiva etməlidir** — ikisi də boşdursa `400`.
 
+**Açıq sual:** sualda `kind`: `Closed` (susmaya görə) | `Number` | `Choice` | `Match`, `correctAnswer`, `answerHint?`, `orderMatters?`;
+`options` boş göndərilir. Sınaq gedərkən sualda `kind`, `answerHint`, `orderMatters`, `matchKeys` gəlir; cavab `{ questionId, answerText }`
+(uyğunluqda `"1-a,c; 2-b"`). Sinif cəhdində saxlanmış cavablar `savedTexts`-dədir.
+
 ### `PUT /exams/{id}` 🔒 (müəllif / Admin)
 Meta məlumatları yeniləyir (**suallara toxunmur**). Rədd edilmiş sınaq redaktədən
 sonra yenidən `Pending` olur.

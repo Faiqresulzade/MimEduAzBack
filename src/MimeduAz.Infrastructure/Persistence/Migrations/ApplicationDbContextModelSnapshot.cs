@@ -648,6 +648,10 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AnswerText")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<Guid>("AttemptId")
                         .HasColumnType("uuid");
 
@@ -808,6 +812,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("SubmittedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string[]>("TextAnswers")
+                        .HasColumnType("text[]");
+
                     b.Property<Guid>("Token")
                         .HasColumnType("uuid");
 
@@ -828,6 +835,14 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AnswerHint")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("CorrectAnswer")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("CorrectOptionIndex")
                         .HasColumnType("integer");
 
@@ -835,12 +850,22 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("character varying(400)");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Closed");
+
                     b.Property<List<string>>("Options")
                         .IsRequired()
                         .HasColumnType("text[]");
 
                     b.Property<int>("OrderIndex")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("OrderMatters")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("QuestionText")
                         .IsRequired()

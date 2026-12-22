@@ -17,5 +17,8 @@ public class ExamAnswer
     /// <summary>Seçilmiş variantın indeksi. Sual cavabsız buraxılıbsa null.</summary>
     public int? SelectedIndex { get; set; }
 
+    /// <summary>Açıq sualda yazılan cavab. Cavabsızdırsa null.</summary>
+    public string? AnswerText { get; set; }
+
     public bool IsCorrect { get; set; }
 }

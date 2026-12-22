@@ -177,7 +177,7 @@ public sealed class KsqAiService : IKsqAiService
                 return result.Questions.Count > 0
                     ? result
                     : throw new ValidationFailedException(
-                        "file", "Bu faylda variantlı sual tapılmadı. Bu cəhd limitinizdən çıxılmadı.");
+                        "file", "Bu faylda sistemin yoxlaya biləcəyi sual tapılmadı. Bu cəhd limitinizdən çıxılmadı.");
             },
             ct);
     }
