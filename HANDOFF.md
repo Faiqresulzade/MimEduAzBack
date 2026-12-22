@@ -51,6 +51,11 @@ Tətbiqin Play-dəki köhnə versiyası naməlum təlim formatını (`Hybrid`) g
 (`formatTones[format]` undefined → `tone.bg`). Düzəliş `MimEduAzMobile`-də commit olunub (`6b5f338`), amma
 **Play-ə yeni versiya çıxmayıb**. Yeni versiyaya qədər saytda **hibrid təlim yaratmamaq** lazımdır.
 
+**22.12: saytdakı bütün yeniliklər mobilə köçürüldü** (kod `MimEduAzMobile` `main`-dədir, Play-ə hələ çıxmayıb).
+Proqramçı: `git pull`, `npm install` (yeni paket `jszip`), `.\build-aab.ps1`, real telefonda yoxlama, Play Console-da
+Data safety formasını `play-store/app-content.md` ilə yeniləmək. Play-dəki köhnə versiyada **qeydiyyat işləmir**
+(`acceptTerms` göndərilmir) — yeni versiya düzəldir.
+
 ### 0.3 Təhlükəsizlik
 
 - Supabase baza şifrəsi çatda bir neçə dəfə açıq paylaşılıb və **dəyişdirilməyib**. Panel bərpa olunanda:
@@ -325,9 +330,9 @@ Sayt:
 - Əsas rəng posterdəki və loqodakı göydür: `#014572` (`tailwind.config.js`). Ad "mimedu.az"; hüquqi səhifələrdə və ödənişdə `MERCHANT_NAME` = "MIMEDU.AZ" qalır (bank sənədləri).
 - Ana səhifə: `PosterCarousel` (aktiv, bitməmiş, posteri olan ən yeni 5 təlim; 4 saniyə), `Testimonials` (`src/data/testimonials.ts`), `InstagramBand`; `WhatsAppButton` yalnız açıq səhifələrdə. Keçidlər: `src/data/social.ts`.
 - **Qiymət limiti** (yalnız yeni materiallar): min 0,50 ₼; Test/KSQ və iş vərəqi 1,50; təqdimat 3; metodik vəsait və video 5. Backend `ResourcePriceLimits`, sayt `RESOURCE_PRICE_MAX` — birlikdə dəyişdirilir.
-- Yükləmə: 22 məktəb fənni + "Digər" (`SUBJECTS`, `SubjectSelect`); fənn və sinif əvvəlcədən seçilmir. Kataloq filtrində yalnız materialı olan fənlər çıxır. Mobil tətbiqdə siyahı hələ köhnədir.
-- **Bildirişlər**: `/bildirisler`, başlıqda `NotificationBell` (2 dəqiqədən bir yoxlanır), Moderasiyada `SellerCheck`, İstifadəçilərdə axtarış və «Mesaj yaz». Mobil tətbiqdə hələ yoxdur.
-- **Müəllim qovluqları**: `/qovluqlar`, `/qovluqlar/:id`, `/panel/qovluqlarim`, `/admin/qovluqlar`; ana səhifədə təlim posterlərindən sonra `FoldersSection` sürüşən posterləri (`FolderPoster` migration; posteri olmayan qovluq üçün `FolderCover` üzlüyü çəkilir; satışda qovluq yoxdursa görünmür). Telefonun alt menyusunda «Sınaqlar» yerinə «Qovluqlar» durur; bütün bölmələr ana səhifədəki `homeSections` kartlarındadır. Mobil tətbiqdə hələ yoxdur.
+- Yükləmə: 22 məktəb fənni + "Digər" (`SUBJECTS`, `SubjectSelect`); fənn və sinif əvvəlcədən seçilmir. Kataloq filtrində yalnız materialı olan fənlər çıxır.
+- **Bildirişlər**: `/bildirisler`, başlıqda `NotificationBell` (2 dəqiqədən bir yoxlanır), Moderasiyada `SellerCheck`, İstifadəçilərdə axtarış və «Mesaj yaz».
+- **Müəllim qovluqları**: `/qovluqlar`, `/qovluqlar/:id`, `/panel/qovluqlarim`, `/admin/qovluqlar`; ana səhifədə təlim posterlərindən sonra `FoldersSection` sürüşən posterləri (`FolderPoster` migration; posteri olmayan qovluq üçün `FolderCover` üzlüyü çəkilir; satışda qovluq yoxdursa görünmür). Telefonun alt menyusunda «Sınaqlar» yerinə «Qovluqlar» durur; bütün bölmələr ana səhifədəki `homeSections` kartlarındadır.
 - **Müəllim təsdiqi**: `/panel/tesdiq` (müəllim), `/admin/muellim-tesdiqi` (admin), `VerifiedBadge` nişanı; `useSellerState` + `SellerGate` ödənişli satışı təsdiqsiz bağlayır.
 - Ana səhifə: təlimlər yüklənənə qədər `PosterPlaceholder` durur, sonuncu posterlər `localStorage`-də (`mimedu.home.posters`) saxlanılır — köhnə düzülüş gözə görünmür.
 - `formatDate` ay adlarını özü yazır (Chrome-da `az` dili yoxdur, "2026 M12 20" çıxırdı).
@@ -335,7 +340,7 @@ Sayt:
 
 - **Qovluq sənədləri saytda + gizli iz** (20.12): ətraflı `CHANGELOG_FOLDER_LIBRARY.md`. Drive xidmət hesabı ilə oxunur (`GoogleDrive__ServiceAccountJson` Render env-də olmalıdır), hər endirmədə müəllimin izi; admin yayılmış faylı yükləyib sahibini tapır. Müəllimlərin birbaşa Drive girişi hələ açıqdır — istifadəçi əvvəl sayt variantını yoxlayıb sonra bağlayacaq. 21.12: Word/PowerPoint-ə də çapda qalan kod əlavə olundu (Word footer-də kilidli, PPT slayd küncündə), PDF-də sol kənarda ikinci kod.
 
-- **Şifrəni dəyiş** (22.12): `POST /auth/change-password`, saytda `/sifre` (Profil → «Şifrəni dəyiş»). Köhnə şifrə tələb olunur, digər sessiyalar bağlanır. Migration yoxdur. Google ilə açılmış hesabın şifrəsi yoxdur — 400. Mobil tətbiqdə hələ yoxdur.
+- **Şifrəni dəyiş** (22.12): `POST /auth/change-password`, saytda `/sifre` (Profil → «Şifrəni dəyiş»). Köhnə şifrə tələb olunur, digər sessiyalar bağlanır. Migration yoxdur. Google ilə açılmış hesabın şifrəsi yoxdur — 400.
 
 - **AI xərci mobil menyuda** (22.12): `/admin/ai-xerci` telefondakı admin menyusunda yox idi (`PanelMenu.tsx`), əlavə olundu. Yeni admin tabı həm `AdminPanelPage.tsx`, həm `PanelMenu.tsx`-ə yazılmalıdır.
 
