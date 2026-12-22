@@ -337,4 +337,6 @@ Sayt:
 
 - **Şifrəni dəyiş** (22.12): `POST /auth/change-password`, saytda `/sifre` (Profil → «Şifrəni dəyiş»). Köhnə şifrə tələb olunur, digər sessiyalar bağlanır. Migration yoxdur. Google ilə açılmış hesabın şifrəsi yoxdur — 400. Unudulmuş şifrənin e-poçtla bərpası hələ yoxdur. Mobil tətbiqdə hələ yoxdur.
 
+- **AI xərci mobil menyuda** (22.12): `/admin/ai-xerci` telefondakı admin menyusunda yox idi (`PanelMenu.tsx`), əlavə olundu. Yeni admin tabı həm `AdminPanelPage.tsx`, həm `PanelMenu.tsx`-ə yazılmalıdır.
+
 **Sonraya saxlanılıb** (istifadəçi sayt işləri bitəndə xatırlatmağı istəyib): köməkçi (Əsrə xanım) üçün yalnız qovluqları və üzvləri görən ayrıca giriş.
