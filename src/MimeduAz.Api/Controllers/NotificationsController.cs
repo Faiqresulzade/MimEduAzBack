@@ -50,6 +50,15 @@ public sealed class NotificationsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Şifrəsini unutmuş istifadəçi üçün 24 saatlıq birdəfəlik bərpa kodu (admin linki özü göndərir).</summary>
+    [HttpPost("admin/users/{id:guid}/password-reset")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(typeof(MimeduAz.Contracts.Auth.PasswordResetLinkDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<MimeduAz.Contracts.Auth.PasswordResetLinkDto>> PasswordReset(
+        Guid id, [FromServices] IPasswordResetService reset, CancellationToken ct) =>
+        Ok(await reset.IssueForUserAsync(id, ct));
+
     /// <summary>Ödənişli satış üçün müəllimdən ixtisas sənədi istəyir (24 saatda bir dəfə).</summary>
     [HttpPost("admin/users/{id:guid}/request-verification")]
     [Authorize(Roles = AppRoles.Admin)]

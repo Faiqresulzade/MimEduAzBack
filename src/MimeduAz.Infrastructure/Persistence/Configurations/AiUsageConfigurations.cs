@@ -23,6 +23,20 @@ public sealed class AiUsageLogConfiguration : IEntityTypeConfiguration<AiUsageLo
     }
 }
 
+public sealed class AiSettingsConfiguration : IEntityTypeConfiguration<AiSettings>
+{
+    public void Configure(EntityTypeBuilder<AiSettings> builder)
+    {
+        builder.ToTable("ai_settings");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).ValueGeneratedNever();
+        builder.Property(s => s.MonthlyBudgetUsd).HasPrecision(10, 2);
+        builder.Property(s => s.BudgetWarnedMonth).IsConcurrencyToken();
+        builder.Property(s => s.BudgetStoppedMonth).IsConcurrencyToken();
+        builder.HasData(new AiSettings());
+    }
+}
+
 public sealed class AiQuotaGrantConfiguration : IEntityTypeConfiguration<AiQuotaGrant>
 {
     public void Configure(EntityTypeBuilder<AiQuotaGrant> builder)

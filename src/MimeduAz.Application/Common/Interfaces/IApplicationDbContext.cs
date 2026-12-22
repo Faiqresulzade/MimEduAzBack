@@ -42,6 +42,7 @@ public interface IApplicationDbContext
     DbSet<KsqProfile> KsqProfiles { get; }
     DbSet<AiUsageLog> AiUsageLogs { get; }
     DbSet<AiQuotaGrant> AiQuotaGrants { get; }
+    DbSet<AiSettings> AiSettings { get; }
     DbSet<PaymentLog> PaymentLogs { get; }
     DbSet<PayoutRequest> PayoutRequests { get; }
     DbSet<TeacherVerification> TeacherVerifications { get; }

@@ -99,6 +99,27 @@ public sealed class AuthController : ControllerBase
     public async Task<ActionResult<AuthResponse>> ChangePassword(ChangePasswordRequest request, CancellationToken ct) =>
         Ok(await _auth.ChangePasswordAsync(request, ct));
 
+    /// <summary>Unudulmuş şifrə: hesab varsa e-poçta bərpa linki gedir. Cavab hesabın olub-olmadığını bildirmir.</summary>
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ForgotPasswordResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ForgotPasswordResponse>> ForgotPassword(
+        ForgotPasswordRequest request, [FromServices] IPasswordResetService reset, CancellationToken ct) =>
+        Ok(await reset.RequestAsync(request, ct));
+
+    /// <summary>Bərpa linkindəki kodla yeni şifrə təyin edir. Bütün sessiyalar bağlanır.</summary>
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResetPassword(
+        ResetPasswordRequest request, [FromServices] IPasswordResetService reset, CancellationToken ct)
+    {
+        await reset.ResetAsync(request, ct);
+        return NoContent();
+    }
+
     /// <summary>
     /// Şagird hesabını müəllif hesabına yüksəldir — bundan sonra Resurs Bankına
     /// material yükləyib sata bilər. Artıq müəllifdirsə heç nə dəyişmir.

@@ -162,6 +162,58 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.ToTable("ai_quota_grants", (string)null);
                 });
 
+            modelBuilder.Entity("MimeduAz.Domain.Entities.AiSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("BudgetStoppedMonth")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("BudgetWarnedMonth")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CardsPerMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CriteriaPerMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("GlobalDailyRequests")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("KeyExtractPerMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("MonthlyBudgetUsd")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<int?>("OpenGradeTotal")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SolveTotal")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("StandardsPerMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ai_settings", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1
+                        });
+                });
+
             modelBuilder.Entity("MimeduAz.Domain.Entities.AiUsageLog", b =>
                 {
                     b.Property<Guid>("Id")

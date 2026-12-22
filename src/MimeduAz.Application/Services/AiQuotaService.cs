@@ -29,6 +29,9 @@ public interface IAiQuotaService
     Task<AiUsageSummaryDto> GetSummaryAsync(CancellationToken ct);
 
     Task<AiQuotaDto> GrantAsync(GrantAiQuotaRequest request, CancellationToken ct);
+
+    /// <summary>Ümumi limitləri və aylıq xərc həddini dəyişir (dərhal işləyir).</summary>
+    Task<AiUsageSummaryDto> UpdateLimitsAsync(UpdateAiLimitsRequest request, CancellationToken ct);
 }
 
 public sealed class AiQuotaService : IAiQuotaService
@@ -43,7 +46,11 @@ public sealed class AiQuotaService : IAiQuotaService
     private readonly IApplicationDbContext _db;
     private readonly ICurrentUserService _currentUser;
     private readonly IAiUsageTracker _tracker;
-    private readonly AiLimitsOptions _limits;
+    private readonly AiLimitsOptions _configured;
+    private readonly INotificationService? _notifications;
+
+    /// <summary>Konfiqurasiya + paneldən dəyişdirilmiş dəyərlər (<see cref="LoadLimitsAsync"/>).</summary>
+    private AiLimitsOptions _limits;
     private readonly OpenRouterOptions _openRouter;
     private readonly TimeProvider _time;
     private readonly ILogger<AiQuotaService> _logger;
@@ -55,12 +62,15 @@ public sealed class AiQuotaService : IAiQuotaService
         IOptions<AiLimitsOptions> limits,
         IOptions<OpenRouterOptions> openRouter,
         TimeProvider time,
-        ILogger<AiQuotaService> logger)
+        ILogger<AiQuotaService> logger,
+        INotificationService? notifications = null)
     {
         _db = db;
         _currentUser = currentUser;
         _tracker = tracker;
-        _limits = limits.Value;
+        _configured = limits.Value;
+        _limits = _configured;
+        _notifications = notifications;
         _openRouter = openRouter.Value;
         _time = time;
         _logger = logger;
@@ -120,6 +130,21 @@ public sealed class AiQuotaService : IAiQuotaService
     private const string GlobalPausedMessage =
         "Bu gün AI funksiyaları müvəqqəti dayandırılıb, sabah bərpa olunacaq. Cavabları və balları əllə qeyd edə bilərsiniz.";
 
+    private const string BudgetPausedMessage =
+        "AI funksiyaları bu ay üçün dayandırılıb, gələn ayın 1-də bərpa olunacaq. Cavabları və balları əllə qeyd edə bilərsiniz.";
+
+    private async Task LoadLimitsAsync(CancellationToken ct) =>
+        _limits = _configured.With(await _db.AiSettings.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == AiSettings.SingletonId, ct));
+
+    private async Task<decimal> SpentThisMonthAsync(CancellationToken ct)
+    {
+        var monthStart = MonthStartUtc;
+        return await _db.AiUsageLogs
+            .Where(l => l.CreatedAt >= monthStart)
+            .SumAsync(l => (decimal?)l.CostUsd, ct) ?? 0m;
+    }
+
     // ------------------------------------------------------------ vaxt sərhədləri (Bakı vaxtı)
 
     private TimeSpan Offset => TimeSpan.FromHours(_limits.TimeZoneOffsetHours);
@@ -171,6 +196,14 @@ public sealed class AiQuotaService : IAiQuotaService
 
     private async Task EnsureAllowedAsync(Guid userId, AiFeature feature, CancellationToken ct)
     {
+        await LoadLimitsAsync(ct);
+
+        if (await SpentThisMonthAsync(ct) >= _limits.MonthlyBudgetUsd)
+        {
+            _logger.LogWarning("AI aylıq xərc həddi dolub — sorğu göndərilmədi ({Feature}).", Key(feature));
+            throw new AiQuotaExceededException(BudgetPausedMessage);
+        }
+
         var dayStart = DayStartUtc;
         var today = await _db.AiUsageLogs.CountAsync(l => l.CreatedAt >= dayStart, ct);
         if (today >= _limits.GlobalDailyRequests)
@@ -278,6 +311,73 @@ public sealed class AiQuotaService : IAiQuotaService
         {
             // Qeyd yazılmasa da müəllimin nəticəsi itməsin.
             _logger.LogError(ex, "AI istifadə qeydi yazılmadı ({Feature}).", Key(feature));
+            return;
+        }
+
+        try
+        {
+            await NotifyBudgetAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "AI xərc bildirişi göndərilmədi.");
+        }
+    }
+
+    /// <summary>Aylıq həddin 80%-i və 100%-i keçiləndə adminə ayda bir dəfə bildiriş yazır.</summary>
+    private async Task NotifyBudgetAsync(CancellationToken ct)
+    {
+        var budget = _limits.MonthlyBudgetUsd;
+        var spent = await SpentThisMonthAsync(ct);
+        if (_notifications is null || spent < budget * 0.8m)
+        {
+            return;
+        }
+
+        var month = MonthStartUtc;
+        var amounts = FormattableString.Invariant($"Bu ay ${spent:0.00} xərclənib, hədd ${budget:0.00}.");
+
+        var full = spent >= budget;
+        var settings = await _db.AiSettings.FirstOrDefaultAsync(s => s.Id == AiSettings.SingletonId, ct);
+        if (settings is null || (full ? settings.BudgetStoppedMonth : settings.BudgetWarnedMonth) == month)
+        {
+            return;
+        }
+
+        settings.BudgetWarnedMonth = month;
+        if (full)
+        {
+            settings.BudgetStoppedMonth = month;
+        }
+
+        try
+        {
+            // Sütunlar concurrency token-dir: eyni anda bitən iki sorğudan yalnız biri bildiriş göndərir.
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            foreach (var entry in ex.Entries)
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            return;
+        }
+
+        if (full)
+        {
+            await _notifications.NotifyAdminsAsync(
+                "AI dayandırıldı: aylıq xərc həddi doldu",
+                $"{amounts} AI gələn ayın 1-nə qədər hamı üçün dayanıb. Davam etməsi üçün həddi artırın.",
+                "/admin/ai-xerci", ct);
+        }
+        else
+        {
+            await _notifications.NotifyAdminsAsync(
+                "AI xərci həddin 80%-nə çatdı",
+                $"{amounts} Hədd dolanda AI ayın sonuna qədər özü dayanacaq.",
+                "/admin/ai-xerci", ct);
         }
     }
 
@@ -286,19 +386,23 @@ public sealed class AiQuotaService : IAiQuotaService
     public async Task<AiQuotaDto> GetMyQuotaAsync(CancellationToken ct)
     {
         var userId = _currentUser.RequireUserId();
+        await LoadLimitsAsync(ct);
+        var budgetPaused = await SpentThisMonthAsync(ct) >= _limits.MonthlyBudgetUsd;
         var dayStart = DayStartUtc;
         var today = await _db.AiUsageLogs.CountAsync(l => l.CreatedAt >= dayStart, ct);
 
         return new AiQuotaDto(
             await ComputeAllAsync(userId, ct),
-            today >= _limits.GlobalDailyRequests,
-            _currentUser.IsAdmin);
+            budgetPaused || today >= _limits.GlobalDailyRequests,
+            _currentUser.IsAdmin,
+            budgetPaused);
     }
 
     // ------------------------------------------------------------ admin
 
     public async Task<AiUsageSummaryDto> GetSummaryAsync(CancellationToken ct)
     {
+        await LoadLimitsAsync(ct);
         var dayStart = DayStartUtc;
         var weekStart = WeekStartUtc;
         var monthStart = MonthStartUtc;
@@ -415,18 +519,75 @@ public sealed class AiQuotaService : IAiQuotaService
             new AiLimitSettingsDto(
                 _limits.CardsPerMonth, _limits.OpenGradeTotal, _limits.SolveTotal, _limits.KeyExtractPerMonth,
                 _limits.CriteriaPerMonth, _limits.StandardsPerMonth, _limits.GlobalDailyRequests,
-                _limits.MaxImagesPerRequest),
+                _limits.MaxImagesPerRequest, _limits.MonthlyBudgetUsd),
             todayCount,
             todayCount >= _limits.GlobalDailyRequests,
             pausedAt,
             totals,
             features,
             teachers.OrderByDescending(t => t.CostThisMonthUsd).ThenBy(t => t.FullName).ToList(),
-            recent);
+            recent,
+            totals[2].CostUsd >= _limits.MonthlyBudgetUsd);
+    }
+
+    public async Task<AiUsageSummaryDto> UpdateLimitsAsync(UpdateAiLimitsRequest request, CancellationToken ct)
+    {
+        var perTeacher = new[]
+        {
+            request.CardsPerMonth, request.OpenGradeTotal, request.SolveTotal,
+            request.KeyExtractPerMonth, request.CriteriaPerMonth, request.StandardsPerMonth
+        };
+        if (perTeacher.Any(v => v is < 0 or > 10_000))
+        {
+            throw new ValidationFailedException("limits", "Müəllim limitləri 0-10000 aralığında olmalıdır.");
+        }
+
+        if (request.GlobalDailyRequests is < 1 or > 10_000)
+        {
+            throw new ValidationFailedException("globalDailyRequests", "Gündəlik ümumi limit 1-10000 aralığında olmalıdır.");
+        }
+
+        if (request.MonthlyBudgetUsd is < 1m or > 1_000m)
+        {
+            throw new ValidationFailedException("monthlyBudgetUsd", "Aylıq xərc həddi 1-1000 dollar aralığında olmalıdır.");
+        }
+
+        var settings = await _db.AiSettings.FirstOrDefaultAsync(s => s.Id == AiSettings.SingletonId, ct);
+        if (settings is null)
+        {
+            settings = new AiSettings();
+            _db.AiSettings.Add(settings);
+        }
+
+        settings.CardsPerMonth = request.CardsPerMonth;
+        settings.OpenGradeTotal = request.OpenGradeTotal;
+        settings.SolveTotal = request.SolveTotal;
+        settings.KeyExtractPerMonth = request.KeyExtractPerMonth;
+        settings.CriteriaPerMonth = request.CriteriaPerMonth;
+        settings.StandardsPerMonth = request.StandardsPerMonth;
+        settings.GlobalDailyRequests = request.GlobalDailyRequests;
+        settings.MonthlyBudgetUsd = Math.Round(request.MonthlyBudgetUsd, 2);
+        settings.UpdatedAt = NowUtc;
+
+        // Hədd artırılıbsa yeni həddə görə bildirişlər yenidən göndərilə bilsin.
+        var spent = await SpentThisMonthAsync(ct);
+        if (spent < settings.MonthlyBudgetUsd * 0.8m)
+        {
+            settings.BudgetWarnedMonth = null;
+        }
+
+        if (spent < settings.MonthlyBudgetUsd)
+        {
+            settings.BudgetStoppedMonth = null;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return await GetSummaryAsync(ct);
     }
 
     public async Task<AiQuotaDto> GrantAsync(GrantAiQuotaRequest request, CancellationToken ct)
     {
+        await LoadLimitsAsync(ct);
         var email = request.Email.Trim();
         var normalized = email.ToUpperInvariant();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalized || u.Email == email, ct)

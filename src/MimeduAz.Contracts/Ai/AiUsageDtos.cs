@@ -18,7 +18,9 @@ public sealed record AiQuotaDto(
     /// <summary>Bu gün saytın ümumi AI limiti dolub — AI hamı üçün dayanıb.</summary>
     bool GlobalPaused,
     /// <summary>Admin — müəllim limitlərinə tabe deyil.</summary>
-    bool Unlimited);
+    bool Unlimited,
+    /// <summary>Aylıq xərc həddi dolub — AI növbəti ayın 1-nə qədər dayanıb (GlobalPaused da true olur).</summary>
+    bool BudgetPaused = false);
 
 public sealed record AiPeriodTotalsDto(
     string Period,
@@ -62,7 +64,8 @@ public sealed record AiLimitSettingsDto(
     int CriteriaPerMonth,
     int StandardsPerMonth,
     int GlobalDailyRequests,
-    int MaxImagesPerRequest);
+    int MaxImagesPerRequest,
+    decimal MonthlyBudgetUsd);
 
 public sealed record AiUsageSummaryDto(
     string Model,
@@ -73,7 +76,20 @@ public sealed record AiUsageSummaryDto(
     IReadOnlyList<AiPeriodTotalsDto> Totals,
     IReadOnlyList<AiFeatureTotalsDto> FeaturesThisMonth,
     IReadOnlyList<AiTeacherUsageDto> Teachers,
-    IReadOnlyList<AiUsageLogDto> Recent);
+    IReadOnlyList<AiUsageLogDto> Recent,
+    /// <summary>Aylıq xərc həddi dolub.</summary>
+    bool BudgetPausedThisMonth);
+
+/// <summary>Adminin paneldən saxladığı ümumi limitlər (hamısı birlikdə göndərilir).</summary>
+public sealed record UpdateAiLimitsRequest(
+    int CardsPerMonth,
+    int OpenGradeTotal,
+    int SolveTotal,
+    int KeyExtractPerMonth,
+    int CriteriaPerMonth,
+    int StandardsPerMonth,
+    int GlobalDailyRequests,
+    decimal MonthlyBudgetUsd);
 
 /// <summary>Müəllimə əlavə limit: aylıq funksiyada yalnız bu ay üçün, ümumi limitlidə daimi.</summary>
 public sealed class GrantAiQuotaRequest

@@ -24,6 +24,13 @@ public sealed class AdminAiUsageController : ControllerBase
     public async Task<ActionResult<AiUsageSummaryDto>> Summary(CancellationToken ct) =>
         Ok(await _quota.GetSummaryAsync(ct));
 
+    /// <summary>Ümumi limitləri və aylıq xərc həddini dəyişir. Yenilənmiş icmalı qaytarır.</summary>
+    [HttpPut("limits")]
+    [ProducesResponseType(typeof(AiUsageSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<AiUsageSummaryDto>> UpdateLimits(UpdateAiLimitsRequest request, CancellationToken ct) =>
+        Ok(await _quota.UpdateLimitsAsync(request, ct));
+
     /// <summary>
     /// Müəllimə əlavə limit verir (e-poçt ilə). Aylıq funksiyada yalnız cari ay üçün, ümumi limitlidə daimi.
     /// </summary>

@@ -50,6 +50,8 @@ public sealed class PassThroughAiQuota : IAiQuotaService
 
     public Task<MimeduAz.Contracts.Ai.AiQuotaDto> GetMyQuotaAsync(CancellationToken ct) => throw new NotSupportedException();
     public Task<MimeduAz.Contracts.Ai.AiUsageSummaryDto> GetSummaryAsync(CancellationToken ct) => throw new NotSupportedException();
+    public Task<MimeduAz.Contracts.Ai.AiUsageSummaryDto> UpdateLimitsAsync(MimeduAz.Contracts.Ai.UpdateAiLimitsRequest request, CancellationToken ct) =>
+        throw new NotSupportedException();
     public Task<MimeduAz.Contracts.Ai.AiQuotaDto> GrantAsync(MimeduAz.Contracts.Ai.GrantAiQuotaRequest request, CancellationToken ct) =>
         throw new NotSupportedException();
 }

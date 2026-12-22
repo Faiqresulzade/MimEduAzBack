@@ -40,20 +40,46 @@ public sealed class LoginRequestValidator : AbstractValidator<LoginRequest>
     }
 }
 
+public static class PasswordRules
+{
+    /// <summary>Identity qaydaları ilə eynidir (DependencyInjection: rəqəm və kiçik latın hərfi).</summary>
+    public static IRuleBuilderOptions<T, string> NewPasswordRules<T>(this IRuleBuilderInitial<T, string> rule) =>
+        rule.Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Yeni şifrəni yazın.")
+            .MinimumLength(8).WithMessage("Yeni şifrə ən azı 8 simvol olmalıdır.")
+            .MaximumLength(128).WithMessage("Yeni şifrə 128 simvoldan uzun ola bilməz.")
+            .Matches("[a-z]").WithMessage("Yeni şifrədə ən azı bir kiçik latın hərfi (a-z) olmalıdır.")
+            .Matches("[0-9]").WithMessage("Yeni şifrədə ən azı bir rəqəm olmalıdır.");
+}
+
+public sealed class ForgotPasswordRequestValidator : AbstractValidator<ForgotPasswordRequest>
+{
+    public ForgotPasswordRequestValidator() =>
+        RuleFor(x => x.Email)
+            .NotEmpty().WithMessage("E-poçtu yazın.")
+            .EmailAddress().WithMessage("E-poçt ünvanı düzgün deyil.")
+            .MaximumLength(256);
+}
+
+public sealed class ResetPasswordRequestValidator : AbstractValidator<ResetPasswordRequest>
+{
+    public ResetPasswordRequestValidator()
+    {
+        RuleFor(x => x.Token)
+            .NotEmpty().WithMessage("Bərpa linki natamamdır.")
+            .MaximumLength(300).WithMessage("Bərpa linki düzgün deyil.");
+        RuleFor(x => x.NewPassword).NewPasswordRules();
+    }
+}
+
 public sealed class ChangePasswordRequestValidator : AbstractValidator<ChangePasswordRequest>
 {
     public ChangePasswordRequestValidator()
     {
         RuleFor(x => x.CurrentPassword).NotEmpty().WithMessage("Hazırkı şifrəni yazın.");
 
-        // Identity qaydaları ilə eynidir (DependencyInjection: rəqəm və kiçik latın hərfi).
         RuleFor(x => x.NewPassword)
-            .Cascade(CascadeMode.Stop)
-            .NotEmpty().WithMessage("Yeni şifrəni yazın.")
-            .MinimumLength(8).WithMessage("Yeni şifrə ən azı 8 simvol olmalıdır.")
-            .MaximumLength(128).WithMessage("Yeni şifrə 128 simvoldan uzun ola bilməz.")
-            .Matches("[a-z]").WithMessage("Yeni şifrədə ən azı bir kiçik latın hərfi (a-z) olmalıdır.")
-            .Matches("[0-9]").WithMessage("Yeni şifrədə ən azı bir rəqəm olmalıdır.")
+            .NewPasswordRules()
             .NotEqual(x => x.CurrentPassword).WithMessage("Yeni şifrə hazırkı şifrədən fərqli olmalıdır.");
     }
 }

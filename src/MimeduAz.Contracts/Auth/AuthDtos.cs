@@ -20,6 +20,16 @@ public sealed record LoginRequest(string Email, string Password);
 /// <summary>Daxil olmuş istifadəçinin şifrəsini dəyişməsi.</summary>
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
+public sealed record ForgotPasswordRequest(string Email);
+
+/// <summary>EmailAvailable false — saytda e-poçt göndərişi qurulmayıb, istifadəçi dəstəyə yazmalıdır.</summary>
+public sealed record ForgotPasswordResponse(bool EmailAvailable);
+
+public sealed record ResetPasswordRequest(string Token, string NewPassword);
+
+/// <summary>Adminin istifadəçiyə göndərəcəyi birdəfəlik kod: <c>{sayt}/sifre-berpa#{ResetToken}</c>.</summary>
+public sealed record PasswordResetLinkDto(string ResetToken, DateTime ExpiresAt);
+
 public sealed record RefreshTokenRequest(string RefreshToken);
 
 public sealed record LogoutRequest(string RefreshToken);

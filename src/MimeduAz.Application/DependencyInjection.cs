@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
 
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IPasswordResetService, PasswordResetService>();
         services.AddScoped<IResourceService, ResourceService>();
         services.AddScoped<ITrainingService, TrainingService>();
         services.AddScoped<ICartService, CartService>();
@@ -64,6 +65,7 @@ public static class DependencyInjection
 
         // Limit sayğacları bütün sorğular arasında paylaşılır.
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<PasswordResetThrottle>();
         services.AddSingleton<IKsqScanRateLimiter, KsqScanRateLimiter>();
 
         return services;

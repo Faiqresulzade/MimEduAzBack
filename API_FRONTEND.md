@@ -104,6 +104,19 @@ Xəta: `401` (token etibarsız/bitib/artıq istifadə olunub).
 Bütün digər sessiyalar bağlanır. Xətalar: `400` (hazırkı şifrə yanlışdır, yeni şifrə zəifdir və ya hesab
 Google ilə açılıb, şifrəsi yoxdur), `429` (5 səhv cəhd — 5 dəqiqə gözləmə).
 
+### `POST /auth/forgot-password`
+```ts
+{ email: string }
+// 200 OK → { emailAvailable: boolean }   // false: e-poçt göndərişi qurulmayıb, dəstəyə yönləndirin
+```
+Hesabın olub-olmadığı bildirilmir.
+
+### `POST /auth/reset-password`
+```ts
+{ token: string, newPassword: string }   // token: /sifre-berpa#TOKEN
+// 204 No Content — bütün sessiyalar bağlanır. 400: link etibarsız/bitib və ya zəif şifrə
+```
+
 ### `GET /auth/me` 🔒
 Cari istifadəçinin profili. `Authorization` header tələb olunur.
 ```ts

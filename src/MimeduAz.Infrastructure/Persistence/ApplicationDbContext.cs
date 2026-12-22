@@ -39,6 +39,7 @@ public sealed class ApplicationDbContext
     public DbSet<KsqProfile> KsqProfiles => Set<KsqProfile>();
     public DbSet<AiUsageLog> AiUsageLogs => Set<AiUsageLog>();
     public DbSet<AiQuotaGrant> AiQuotaGrants => Set<AiQuotaGrant>();
+    public DbSet<AiSettings> AiSettings => Set<AiSettings>();
     public DbSet<PaymentLog> PaymentLogs => Set<PaymentLog>();
     public DbSet<PayoutRequest> PayoutRequests => Set<PayoutRequest>();
     public DbSet<TeacherVerification> TeacherVerifications => Set<TeacherVerification>();

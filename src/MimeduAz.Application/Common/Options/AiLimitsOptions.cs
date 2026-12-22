@@ -31,6 +31,12 @@ public sealed class AiLimitsOptions
     /// <summary>Bütün sayt üzrə gündə ən çox AI sorğusu (uğursuzlar da sayılır). Dolanda o gün AI hamı üçün dayanır.</summary>
     public int GlobalDailyRequests { get; set; } = 300;
 
+    /// <summary>
+    /// Bütün sayt üzrə aylıq AI xərci həddi (USD). 80%-də adminə bildiriş gedir, dolanda AI ayın sonuna
+    /// qədər hamı üçün dayanır.
+    /// </summary>
+    public decimal MonthlyBudgetUsd { get; set; } = 10m;
+
     /// <summary>Bir AI sorğusuna ən çox neçə şəkil göndərilə bilər.</summary>
     public int MaxImagesPerRequest { get; set; } = 3;
 
@@ -40,4 +46,24 @@ public sealed class AiLimitsOptions
     /// <summary>OpenRouter xərci qaytarmayanda təxmini hesab üçün qiymət (USD / 1 milyon token).</summary>
     public decimal InputPricePerMillionTokens { get; set; } = 1m;
     public decimal OutputPricePerMillionTokens { get; set; } = 5m;
+
+    /// <summary>Paneldən dəyişdirilmiş dəyərlərlə birləşmiş nüsxə (orijinal obyekt dəyişmir).</summary>
+    public AiLimitsOptions With(Domain.Entities.AiSettings? s)
+    {
+        var copy = (AiLimitsOptions)MemberwiseClone();
+        if (s is null)
+        {
+            return copy;
+        }
+
+        copy.CardsPerMonth = s.CardsPerMonth ?? CardsPerMonth;
+        copy.OpenGradeTotal = s.OpenGradeTotal ?? OpenGradeTotal;
+        copy.SolveTotal = s.SolveTotal ?? SolveTotal;
+        copy.KeyExtractPerMonth = s.KeyExtractPerMonth ?? KeyExtractPerMonth;
+        copy.CriteriaPerMonth = s.CriteriaPerMonth ?? CriteriaPerMonth;
+        copy.StandardsPerMonth = s.StandardsPerMonth ?? StandardsPerMonth;
+        copy.GlobalDailyRequests = s.GlobalDailyRequests ?? GlobalDailyRequests;
+        copy.MonthlyBudgetUsd = s.MonthlyBudgetUsd ?? MonthlyBudgetUsd;
+        return copy;
+    }
 }

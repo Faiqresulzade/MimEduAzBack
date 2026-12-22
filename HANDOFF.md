@@ -335,8 +335,12 @@ Sayt:
 
 - **Qovluq sənədləri saytda + gizli iz** (20.12): ətraflı `CHANGELOG_FOLDER_LIBRARY.md`. Drive xidmət hesabı ilə oxunur (`GoogleDrive__ServiceAccountJson` Render env-də olmalıdır), hər endirmədə müəllimin izi; admin yayılmış faylı yükləyib sahibini tapır. Müəllimlərin birbaşa Drive girişi hələ açıqdır — istifadəçi əvvəl sayt variantını yoxlayıb sonra bağlayacaq. 21.12: Word/PowerPoint-ə də çapda qalan kod əlavə olundu (Word footer-də kilidli, PPT slayd küncündə), PDF-də sol kənarda ikinci kod.
 
-- **Şifrəni dəyiş** (22.12): `POST /auth/change-password`, saytda `/sifre` (Profil → «Şifrəni dəyiş»). Köhnə şifrə tələb olunur, digər sessiyalar bağlanır. Migration yoxdur. Google ilə açılmış hesabın şifrəsi yoxdur — 400. Unudulmuş şifrənin e-poçtla bərpası hələ yoxdur. Mobil tətbiqdə hələ yoxdur.
+- **Şifrəni dəyiş** (22.12): `POST /auth/change-password`, saytda `/sifre` (Profil → «Şifrəni dəyiş»). Köhnə şifrə tələb olunur, digər sessiyalar bağlanır. Migration yoxdur. Google ilə açılmış hesabın şifrəsi yoxdur — 400. Mobil tətbiqdə hələ yoxdur.
 
 - **AI xərci mobil menyuda** (22.12): `/admin/ai-xerci` telefondakı admin menyusunda yox idi (`PanelMenu.tsx`), əlavə olundu. Yeni admin tabı həm `AdminPanelPage.tsx`, həm `PanelMenu.tsx`-ə yazılmalıdır.
+
+- **AI limitləri paneldən və aylıq xərc həddi** (22.12, migration `AiSettings`: `ai_settings`, tək sətir, null = konfiqurasiyadakı dəyər): `PUT /admin/ai-usage/limits`. Hədd bütün sayt üzrədir (default 10 $, `AiLimits:MonthlyBudgetUsd`), 80%-də və dolanda adminə sayt bildirişi (ayda bir dəfə), dolanda AI növbəti ayın 1-nə (Bakı vaxtı) qədər hamı üçün, admin daxil, dayanır. Kvota cavabında `budgetPaused` (`globalPaused` da true olur — köhnə tətbiq üçün).
+- **Şifrənin bərpası** (22.12, migration yoxdur): `/sifre-unutdum` → `POST /auth/forgot-password`; `Email__*` qurulubsa 1 saatlıq link gedir, qurulmayıbsa WhatsApp/e-poçt ilə dəstəyə yönləndirir. Admin → İstifadəçilər → «Şifrə linki» (`POST /admin/users/{id}/password-reset`, 24 saat, admin hesabı üçün yox). Link `/sifre-berpa#KOD`; kod SecurityStamp + şifrə hash-i ilə HMAC imzalıdır, ona görə birdəfəlikdir. `Jwt__SecretKey` dəyişsə açıq linklər etibarsız olur.
+- Canlıda `GoogleAuth__ClientId` boşdur (22.12-də yoxlanıb): Google ilə giriş düyməsi görünmür.
 
 **Sonraya saxlanılıb** (istifadəçi sayt işləri bitəndə xatırlatmağı istəyib): köməkçi (Əsrə xanım) üçün yalnız qovluqları və üzvləri görən ayrıca giriş.
