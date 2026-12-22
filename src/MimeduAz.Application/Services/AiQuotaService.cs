@@ -40,7 +40,8 @@ public sealed class AiQuotaService : IAiQuotaService
     private static readonly AiFeature[] TeacherFeatures =
     {
         AiFeature.Card, AiFeature.OpenGrade, AiFeature.Solve,
-        AiFeature.KeyExtract, AiFeature.Criteria, AiFeature.Standards
+        AiFeature.KeyExtract, AiFeature.Criteria, AiFeature.Standards,
+        AiFeature.ExamImport
     };
 
     private readonly IApplicationDbContext _db;
@@ -87,6 +88,7 @@ public sealed class AiQuotaService : IAiQuotaService
         AiFeature.Criteria => "criteria",
         AiFeature.Standards => "standards",
         AiFeature.Syllabus => "syllabus",
+        AiFeature.ExamImport => "examImport",
         _ => feature.ToString()
     };
 
@@ -99,6 +101,7 @@ public sealed class AiQuotaService : IAiQuotaService
         AiFeature.Criteria => "Meyarı şəkildən oxuma",
         AiFeature.Standards => "Standartları oxuma",
         AiFeature.Syllabus => "Təlim proqramı (admin)",
+        AiFeature.ExamImport => "Sınağı fayldan oxuma",
         _ => feature.ToString()
     };
 
@@ -111,6 +114,7 @@ public sealed class AiQuotaService : IAiQuotaService
         AiFeature.KeyExtract => (_limits.KeyExtractPerMonth, true),
         AiFeature.Criteria => (_limits.CriteriaPerMonth, true),
         AiFeature.Standards => (_limits.StandardsPerMonth, true),
+        AiFeature.ExamImport => (_limits.ExamImportPerMonth, true),
         _ => null
     };
 
@@ -123,6 +127,8 @@ public sealed class AiQuotaService : IAiQuotaService
         AiFeature.Solve =>
             "Sual vərəqindən açar çıxarmaq üçün pulsuz limitiniz bitdi. Açarı əllə qeyd edə bilərsiniz. " +
             "Daha çox üçün bizimlə əlaqə saxlayın.",
+        AiFeature.ExamImport =>
+            "Bu ay AI ilə sınaq oxutmaq limitiniz bitdi, gələn ayın 1-də yenilənəcək. Sualları əllə yaza bilərsiniz.",
         _ =>
             $"Bu ay üçün \"{Label(feature)}\" limiti bitdi, gələn ayın 1-də yenilənəcək. Məlumatı əllə daxil edə bilərsiniz."
     };
@@ -519,7 +525,7 @@ public sealed class AiQuotaService : IAiQuotaService
             new AiLimitSettingsDto(
                 _limits.CardsPerMonth, _limits.OpenGradeTotal, _limits.SolveTotal, _limits.KeyExtractPerMonth,
                 _limits.CriteriaPerMonth, _limits.StandardsPerMonth, _limits.GlobalDailyRequests,
-                _limits.MaxImagesPerRequest, _limits.MonthlyBudgetUsd),
+                _limits.MaxImagesPerRequest, _limits.MonthlyBudgetUsd, _limits.ExamImportPerMonth),
             todayCount,
             todayCount >= _limits.GlobalDailyRequests,
             pausedAt,
@@ -535,7 +541,8 @@ public sealed class AiQuotaService : IAiQuotaService
         var perTeacher = new[]
         {
             request.CardsPerMonth, request.OpenGradeTotal, request.SolveTotal,
-            request.KeyExtractPerMonth, request.CriteriaPerMonth, request.StandardsPerMonth
+            request.KeyExtractPerMonth, request.CriteriaPerMonth, request.StandardsPerMonth,
+            request.ExamImportPerMonth ?? 0
         };
         if (perTeacher.Any(v => v is < 0 or > 10_000))
         {
@@ -565,6 +572,7 @@ public sealed class AiQuotaService : IAiQuotaService
         settings.KeyExtractPerMonth = request.KeyExtractPerMonth;
         settings.CriteriaPerMonth = request.CriteriaPerMonth;
         settings.StandardsPerMonth = request.StandardsPerMonth;
+        settings.ExamImportPerMonth = request.ExamImportPerMonth ?? settings.ExamImportPerMonth;
         settings.GlobalDailyRequests = request.GlobalDailyRequests;
         settings.MonthlyBudgetUsd = Math.Round(request.MonthlyBudgetUsd, 2);
         settings.UpdatedAt = NowUtc;

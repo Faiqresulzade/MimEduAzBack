@@ -195,3 +195,18 @@ ilə əlavə olunur, naviqasiya kolleksiyası isə relationship fixup ilə dolur
 - **Şəkil yükləmə axını**: əvvəlcə `POST /exams/{id}/images` → `imagePath` alın →
   sual formasında həmin dəyəri göndərin. Sınaq hələ yaradılmayıbsa əvvəlcə sınağı
   (minimal bir sualla) yaradın, sonra `PUT /exams/{id}/sections` ilə tam siyahını göndərin.
+
+
+---
+
+## 11. Hazır testi AI ilə oxumaq — `POST /exams/ai/import` (22.12.2026)
+
+Teacher/Admin. `multipart/form-data`: `images[]` (JPEG/PNG/WEBP, ən çox 8), `text` (Word mətni). Ən azı biri lazımdır.
+
+```json
+{ "questions": [ { "questionText": "…", "options": ["…"], "correctOptionIndex": 1, "hasPicture": false, "pictureNo": null } ],
+  "skippedOpen": 2, "note": "" }
+```
+
+`correctOptionIndex` — sənəddə açar yoxdursa `null`. `pictureNo` — `text`-dəki `[ŞƏKİL n]`. Heç nə saxlanmır.
+Sual tapılmasa 400, limit bitəndə 429. Limit `GET /ksq/ai/quota`-da `examImport` kimi gəlir.

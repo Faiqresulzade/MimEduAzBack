@@ -1,7 +1,7 @@
 namespace MimeduAz.Contracts.Ai;
 
 /// <summary>
-/// Bir AI funksiyası üzrə müəllimin limiti. Feature: card, openGrade, solve, keyExtract, criteria, standards, syllabus.
+/// Bir AI funksiyası üzrə müəllimin limiti. Feature: card, openGrade, solve, keyExtract, criteria, standards, syllabus, examImport.
 /// Period: month (hər ayın 1-də sıfırlanır), total (bir dəfəlik), none (limitsiz).
 /// </summary>
 public sealed record AiFeatureQuotaDto(
@@ -65,7 +65,8 @@ public sealed record AiLimitSettingsDto(
     int StandardsPerMonth,
     int GlobalDailyRequests,
     int MaxImagesPerRequest,
-    decimal MonthlyBudgetUsd);
+    decimal MonthlyBudgetUsd,
+    int ExamImportPerMonth);
 
 public sealed record AiUsageSummaryDto(
     string Model,
@@ -89,7 +90,9 @@ public sealed record UpdateAiLimitsRequest(
     int CriteriaPerMonth,
     int StandardsPerMonth,
     int GlobalDailyRequests,
-    decimal MonthlyBudgetUsd);
+    decimal MonthlyBudgetUsd,
+    /// <summary>null — köhnə tətbiq göndərməyib, dəyər olduğu kimi qalır.</summary>
+    int? ExamImportPerMonth = null);
 
 /// <summary>Müəllimə əlavə limit: aylıq funksiyada yalnız bu ay üçün, ümumi limitlidə daimi.</summary>
 public sealed class GrantAiQuotaRequest

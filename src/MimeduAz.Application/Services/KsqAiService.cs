@@ -3,6 +3,7 @@ using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Options;
 using MimeduAz.Application.Common.Utilities;
+using MimeduAz.Contracts.Exams;
 using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Services;
@@ -28,6 +29,9 @@ public interface IKsqAiService
     Task<string> GradeOpenAsync(IReadOnlyList<KsqUpload> images, KsqGradeInput input, CancellationToken ct);
 
     Task<string> ReadStandardsAsync(IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct);
+
+    /// <summary>Hazır testin (səhifə şəkilləri və/və ya Word mətni) qapalı suallarını sınaq üçün oxuyur.</summary>
+    Task<ExamImportDto> ReadExamAsync(IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct);
 }
 
 public sealed class KsqAiService : IKsqAiService
@@ -42,6 +46,7 @@ public sealed class KsqAiService : IKsqAiService
     private readonly KsqOptions _options;
     private readonly IAiQuotaService _quota;
     private readonly int _maxImages;
+    private readonly int _maxExamImages;
 
     public KsqAiService(
         IKsqAiClient client,
@@ -57,6 +62,7 @@ public sealed class KsqAiService : IKsqAiService
         _options = options.Value;
         _quota = quota;
         _maxImages = Math.Max(1, limits.Value.MaxImagesPerRequest);
+        _maxExamImages = Math.Max(1, limits.Value.MaxExamImportImages);
     }
 
     public async Task<string> ExtractKeyAsync(
@@ -143,6 +149,32 @@ public sealed class KsqAiService : IKsqAiService
             ct);
     }
 
+    public async Task<ExamImportDto> ReadExamAsync(IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct)
+    {
+        var cleanText = CleanText(text);
+        var files = await ReadImagesAsync(images, allowEmpty: cleanText is not null, ct, _maxExamImages);
+
+        var prompt = ExamImport.BuildPrompt(files.Count, cleanText is not null);
+        if (cleanText is not null)
+        {
+            prompt += "\n\n---\n" + cleanText;
+        }
+
+        return await _quota.RunAsync(
+            AiFeature.ExamImport,
+            files.Count,
+            async () =>
+            {
+                // Sual tapılmasa xəta atılır — müəllimin aylıq limitindən getmir.
+                var result = ExamImport.Parse(await _client.CompleteJsonAsync(prompt, files, 24_000, 180, ct));
+                return result.Questions.Count > 0
+                    ? result
+                    : throw new ValidationFailedException(
+                        "file", "Bu faylda variantlı sual tapılmadı. Bu cəhd limitinizdən çıxılmadı.");
+            },
+            ct);
+    }
+
     // ------------------------------------------------------------ köməkçilər
 
     private static void ValidateQuestion(int questionNo, decimal maxPoints)
@@ -174,8 +206,9 @@ public sealed class KsqAiService : IKsqAiService
     }
 
     private async Task<List<KsqAiImage>> ReadImagesAsync(
-        IReadOnlyList<KsqUpload> images, bool allowEmpty, CancellationToken ct)
+        IReadOnlyList<KsqUpload> images, bool allowEmpty, CancellationToken ct, int? max = null)
     {
+        var maxImages = max ?? _maxImages;
         var userId = _currentUser.RequireUserId();
 
         if (images.Count == 0 && !allowEmpty)
@@ -183,9 +216,9 @@ public sealed class KsqAiService : IKsqAiService
             throw new ValidationFailedException("images", "Ən azı bir şəkil seçin.");
         }
 
-        if (images.Count > _maxImages)
+        if (images.Count > maxImages)
         {
-            throw new ValidationFailedException("images", $"Bir yoxlamaya ən çox {_maxImages} şəkil göndərmək olar.");
+            throw new ValidationFailedException("images", $"Bir yoxlamaya ən çox {maxImages} şəkil göndərmək olar.");
         }
 
         foreach (var image in images)

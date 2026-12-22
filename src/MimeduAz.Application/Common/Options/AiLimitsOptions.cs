@@ -28,6 +28,12 @@ public sealed class AiLimitsOptions
     /// <summary>Standartları KSQ vərəqindən oxumaq — ayda.</summary>
     public int StandardsPerMonth { get; set; } = 20;
 
+    /// <summary>Hazır testdən sınaq suallarını oxumaq — ayda.</summary>
+    public int ExamImportPerMonth { get; set; } = 5;
+
+    /// <summary>Bir sınaq oxunuşuna ən çox neçə səhifə (şəkil).</summary>
+    public int MaxExamImportImages { get; set; } = 8;
+
     /// <summary>Bütün sayt üzrə gündə ən çox AI sorğusu (uğursuzlar da sayılır). Dolanda o gün AI hamı üçün dayanır.</summary>
     public int GlobalDailyRequests { get; set; } = 300;
 
@@ -62,6 +68,7 @@ public sealed class AiLimitsOptions
         copy.KeyExtractPerMonth = s.KeyExtractPerMonth ?? KeyExtractPerMonth;
         copy.CriteriaPerMonth = s.CriteriaPerMonth ?? CriteriaPerMonth;
         copy.StandardsPerMonth = s.StandardsPerMonth ?? StandardsPerMonth;
+        copy.ExamImportPerMonth = s.ExamImportPerMonth ?? ExamImportPerMonth;
         copy.GlobalDailyRequests = s.GlobalDailyRequests ?? GlobalDailyRequests;
         copy.MonthlyBudgetUsd = s.MonthlyBudgetUsd ?? MonthlyBudgetUsd;
         return copy;

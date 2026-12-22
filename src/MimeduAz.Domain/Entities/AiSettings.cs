@@ -15,6 +15,7 @@ public class AiSettings
     public int? KeyExtractPerMonth { get; set; }
     public int? CriteriaPerMonth { get; set; }
     public int? StandardsPerMonth { get; set; }
+    public int? ExamImportPerMonth { get; set; }
     public int? GlobalDailyRequests { get; set; }
 
     /// <summary>Bütün sayt üzrə aylıq AI xərci həddi (USD).</summary>

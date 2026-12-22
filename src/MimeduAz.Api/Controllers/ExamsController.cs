@@ -16,7 +16,13 @@ public sealed class ExamsController : ControllerBase
 {
     private readonly IExamService _exams;
 
-    public ExamsController(IExamService exams) => _exams = exams;
+    private readonly IKsqAiService _ai;
+
+    public ExamsController(IExamService exams, IKsqAiService ai)
+    {
+        _exams = exams;
+        _ai = ai;
+    }
 
     /// <summary>Sınaq kataloqu. Publik — default olaraq yalnız təsdiqlənmiş sınaqlar.</summary>
     [HttpGet]
@@ -140,6 +146,37 @@ public sealed class ExamsController : ControllerBase
 
         await using var stream = file.OpenReadStream();
         return Ok(await _exams.UploadImageAsync(new ExamImageUpload(stream, file.FileName, file.Length), ct));
+    }
+
+    /// <summary>
+    /// Hazır testin qapalı suallarını AI ilə oxuyur; heç nə yaratmır — müəllim yoxlayıb özü saxlayır.
+    /// <c>images</c> — səhifə şəkilləri (ən çox 8), <c>text</c> — Word faylının mətni (frontend çıxarır). Fayl saxlanmır.
+    /// </summary>
+    [HttpPost("ai/import")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [RequestSizeLimit(60 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(ExamImportDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<ExamImportDto>> AiImport(
+        [FromForm] List<IFormFile>? images, [FromForm] string? text, CancellationToken ct)
+    {
+        var streams = new List<Stream>();
+        try
+        {
+            var uploads = (images ?? new List<IFormFile>()).Select(file =>
+            {
+                var stream = file.OpenReadStream();
+                streams.Add(stream);
+                return new KsqUpload(stream, file.ContentType ?? string.Empty, file.Length);
+            }).ToList();
+            return Ok(await _ai.ReadExamAsync(uploads, text, ct));
+        }
+        finally
+        {
+            foreach (var stream in streams) await stream.DisposeAsync();
+        }
     }
 
     private BadRequestObjectResult NoImage() => BadRequest(new ApiErrorResponse

@@ -181,6 +181,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Property<int?>("CriteriaPerMonth")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("ExamImportPerMonth")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("GlobalDailyRequests")
                         .HasColumnType("integer");
 

@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeduAz.Application.Common.Exceptions;
@@ -14,7 +15,7 @@ namespace MimeduAz.Infrastructure.Ai;
 /// KSQ köməkçi sorğuları üçün OpenRouter müştərisi (kart oxuma ilə eyni model — <c>OpenRouter:VisionModel</c>).
 /// Şəkillər yalnız sorğu gövdəsində (base64) gedir; loga yalnız model, status və müddət yazılır.
 /// </summary>
-public sealed class OpenRouterKsqAiClient : IKsqAiClient
+public sealed partial class OpenRouterKsqAiClient : IKsqAiClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -147,6 +148,15 @@ public sealed class OpenRouterKsqAiClient : IKsqAiClient
         }
 
         var candidate = content[start..(end + 1)];
+        return AsObject(candidate) ?? AsObject(LooseBackslash().Replace(candidate, m => m.Value.Length == 1 ? @"\\" : m.Value));
+    }
+
+    /// <summary>LaTeX-də ikiləşdirilməmiş tərs xətt (<c>\sqrt</c>) JSON-u sındırır — yalnız belə halda düzəldilir.</summary>
+    [GeneratedRegex(@"\\(?:[""\\/bfnrt]|u[0-9a-fA-F]{4})|\\")]
+    private static partial Regex LooseBackslash();
+
+    private static string? AsObject(string candidate)
+    {
         try
         {
             using var document = JsonDocument.Parse(candidate);

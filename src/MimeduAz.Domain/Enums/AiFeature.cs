@@ -22,5 +22,8 @@ public enum AiFeature
     Standards = 6,
 
     /// <summary>Təlim proqramını ad/təsvir/posterə görə yaratmaq (yalnız admin).</summary>
-    Syllabus = 7
+    Syllabus = 7,
+
+    /// <summary>Hazır testdən (Word, PDF, şəkil) sınaq suallarını oxumaq.</summary>
+    ExamImport = 8
 }
