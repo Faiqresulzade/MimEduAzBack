@@ -256,18 +256,20 @@ public sealed class AdminService : IAdminService
         return users.Select(u =>
         {
             var stats = statsByUser.GetValueOrDefault(u.Id);
+            var roles = rolesByUser.GetValueOrDefault(u.Id, Array.Empty<string>());
             return new AdminUserDto(
                 u.Id,
                 u.FullName,
                 u.Email ?? string.Empty,
                 u.Subject,
-                rolesByUser.GetValueOrDefault(u.Id, Array.Empty<string>()),
+                roles.Where(r => r != AppRoles.Pupil).ToList(),
                 stats?.Total ?? 0,
                 stats?.Approved ?? 0,
                 stats?.Downloads ?? 0,
                 enrollmentCounts.GetValueOrDefault(u.Id),
                 certificateCounts.GetValueOrDefault(u.Id),
-                u.CreatedAt);
+                u.CreatedAt,
+                roles.Contains(AppRoles.Pupil) && !roles.Contains(AppRoles.Teacher) && !roles.Contains(AppRoles.Admin));
         }).ToList();
     }
 

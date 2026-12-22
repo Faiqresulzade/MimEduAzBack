@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MimeduAz.Application.Common;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Options;
@@ -99,6 +100,8 @@ public sealed class FolderService : IFolderService
 
     public async Task<IReadOnlyList<FolderDto>> GetPublishedAsync(CancellationToken ct)
     {
+        if (_currentUser.IsPupil) return Array.Empty<FolderDto>();
+
         var folders = await _db.TeacherFolders
             .AsNoTracking()
             .Where(f => f.IsPublished)
@@ -112,6 +115,8 @@ public sealed class FolderService : IFolderService
         var folder = await _db.TeacherFolders.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id, ct)
                      ?? throw NotFoundException.For("Qovluq", id);
         var dto = (await ToDtosAsync(new[] { folder }, ct))[0];
+
+        if (!dto.HasAccess) _currentUser.EnsureNotPupil();
 
         // Satışdan çıxarılsa da, müddəti bitməmiş üzv istifadə etməyə davam edir.
         if (!folder.IsPublished && !dto.HasAccess && !_currentUser.IsAdmin)

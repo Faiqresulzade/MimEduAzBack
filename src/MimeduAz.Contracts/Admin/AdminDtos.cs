@@ -20,7 +20,14 @@ public sealed record AdminUserDto(
     int TotalDownloads,
     int EnrollmentCount,
     int CertificateCount,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    /// <summary>Məktəb şagirdi hesabı (məhdud giriş).</summary>
+    bool IsPupil = false);
+
+public sealed class SetAccountTypeRequest
+{
+    public MimeduAz.Domain.Enums.AccountType? AccountType { get; set; }
+}
 
 /// <summary>Satış xülasəsi. GMV — ümumi dövriyyə, komissiya platformanın payı.</summary>
 public sealed record SalesSummaryDto(

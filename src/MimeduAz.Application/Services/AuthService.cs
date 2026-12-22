@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MimeduAz.Application.Common;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Options;
@@ -85,6 +86,7 @@ public sealed class AuthService : IAuthService
                 ? AppRoles.Teacher
                 : AppRoles.Student;
         await _userManager.AddToRoleAsync(user, role);
+        if (role == AppRoles.Student) await _userManager.AddToRoleAsync(user, AppRoles.Pupil);
 
         _logger.LogInformation("Yeni istifadəçi qeydiyyatdan keçdi. UserId: {UserId}, Rol: {Role}", user.Id, role);
 
@@ -192,6 +194,7 @@ public sealed class AuthService : IAuthService
             ? AppRoles.Admin
             : request.AccountType == AccountType.Teacher ? AppRoles.Teacher : AppRoles.Student;
         await _userManager.AddToRoleAsync(user, role);
+        if (role == AppRoles.Student) await _userManager.AddToRoleAsync(user, AppRoles.Pupil);
         await LinkGoogleAsync(user, identity);
 
         _logger.LogInformation("Google ilə yeni istifadəçi. UserId: {UserId}, Rol: {Role}", user.Id, role);
@@ -401,6 +404,13 @@ public sealed class AuthService : IAuthService
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
                    ?? throw new NotFoundException("İstifadəçi tapılmadı.");
 
+        // Şagird özünü müəllim edə bilməz — hesab növünü yalnız admin dəyişir.
+        if (IsPupil(await _userManager.GetRolesAsync(user)))
+        {
+            throw new ForbiddenException(
+                "Bu, şagird hesabıdır. Müəllimsinizsə, bizə yazın — hesabınızı müəllim hesabına çevirək.");
+        }
+
         if (!string.IsNullOrWhiteSpace(request.Subject))
         {
             user.Subject = request.Subject.Trim();
@@ -421,6 +431,43 @@ public sealed class AuthService : IAuthService
         var roles = await _userManager.GetRolesAsync(user);
         return ToDto(user, roles);
     }
+
+    public async Task SetAccountTypeAsync(Guid userId, AccountType accountType, CancellationToken ct)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
+                   ?? throw new NotFoundException("İstifadəçi tapılmadı.");
+        var roles = await _userManager.GetRolesAsync(user);
+
+        if (roles.Contains(AppRoles.Admin))
+        {
+            throw new BadRequestException("Admin hesabının növü dəyişdirilmir.");
+        }
+
+        var toTeacher = accountType == AccountType.Teacher;
+        var target = toTeacher ? new[] { AppRoles.Teacher } : new[] { AppRoles.Student, AppRoles.Pupil };
+        var drop = toTeacher ? new[] { AppRoles.Student, AppRoles.Pupil } : new[] { AppRoles.Teacher };
+        var add = target.Except(roles).ToList();
+        var remove = drop.Intersect(roles).ToList();
+        if (add.Count == 0 && remove.Count == 0) return;
+
+        // Əvvəl əlavə, sonra silmə — yarımçıq qalsa belə hesab rolsuz qalmasın.
+        var result = add.Count > 0 ? await _userManager.AddToRolesAsync(user, add) : IdentityResult.Success;
+        if (result.Succeeded && remove.Count > 0) result = await _userManager.RemoveFromRolesAsync(user, remove);
+        if (!result.Succeeded) throw new BadRequestException("Hesab növü dəyişdirilmədi.");
+
+        _db.AddNotification(
+            user.Id, NotificationKinds.Message,
+            toTeacher ? "Hesabınız müəllim hesabına çevrildi" : "Hesabınız şagird hesabına çevrildi",
+            "Dəyişikliyin tam işləməsi üçün hesabdan çıxıb yenidən daxil olun.",
+            null);
+        await _db.SaveChangesAsync(ct);
+
+        _logger.LogInformation(
+            "Hesab növü dəyişdi. UserId: {UserId}, Yeni: {Type}, Admin: {AdminId}", user.Id, accountType, _currentUser.UserId);
+    }
+
+    private static bool IsPupil(ICollection<string> roles) =>
+        roles.Contains(AppRoles.Pupil) && !roles.Contains(AppRoles.Teacher) && !roles.Contains(AppRoles.Admin);
 
     private async Task<AuthResponse> BuildAuthResponseAsync(ApplicationUser user, CancellationToken ct)
     {
@@ -448,10 +495,11 @@ public sealed class AuthService : IAuthService
         user.FullName,
         user.Email ?? string.Empty,
         user.Subject,
-        roles.ToList(),
+        roles.Where(r => r != AppRoles.Pupil).ToList(),
         roles.Any(r => r is AppRoles.Teacher or AppRoles.Admin),
         user.CreatedAt,
-        user.PhoneNumber);
+        user.PhoneNumber,
+        IsPupil(roles));
 
     private static Dictionary<string, string[]> ToErrorDictionary(IdentityResult result) =>
         result.Errors

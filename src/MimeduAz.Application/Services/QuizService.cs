@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using MimeduAz.Application.Common;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Contracts.Quizzes;
@@ -36,6 +37,8 @@ public sealed class QuizService : IQuizService
             .Include(q => q.Questions)
             .FirstOrDefaultAsync(q => q.ResourceId == resourceId, ct)
             ?? throw new NotFoundException("Bu resurs üçün imtahan yaradılmayıb.");
+
+        if (quiz.Resource is not null) _currentUser.EnsureCanOpen(quiz.Resource);
 
         return ToDto(quiz);
     }
@@ -105,9 +108,19 @@ public sealed class QuizService : IQuizService
         return ToDto(quiz);
     }
 
+    private async Task EnsurePupilCanOpenAsync(Guid quizId, CancellationToken ct)
+    {
+        if (!_currentUser.IsPupil) return;
+
+        var resource = await _db.Quizzes.AsNoTracking()
+            .Where(q => q.Id == quizId).Select(q => q.Resource).FirstOrDefaultAsync(ct);
+        if (resource is not null) _currentUser.EnsureCanOpen(resource);
+    }
+
     public async Task<IReadOnlyList<QuizQuestionDto>> GetQuestionsAsync(Guid quizId, CancellationToken ct)
     {
         _currentUser.RequireUserId();
+        await EnsurePupilCanOpenAsync(quizId, ct);
 
         var questions = await _db.QuizQuestions
             .AsNoTracking()
@@ -133,6 +146,7 @@ public sealed class QuizService : IQuizService
     public async Task<QuizResultDto> SubmitAsync(Guid quizId, SubmitQuizRequest request, CancellationToken ct)
     {
         var userId = _currentUser.RequireUserId();
+        await EnsurePupilCanOpenAsync(quizId, ct);
 
         var quiz = await _db.Quizzes
             .Include(q => q.Questions)

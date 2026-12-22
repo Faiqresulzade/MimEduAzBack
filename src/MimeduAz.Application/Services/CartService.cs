@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MimeduAz.Application.Common;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Contracts.Carts;
@@ -29,6 +30,10 @@ public sealed class CartService : ICartService
     public async Task<CartDto> AddItemAsync(AddCartItemRequest request, CancellationToken ct)
     {
         var userId = _currentUser.RequireUserId();
+
+        // Şagird yalnız sınaq ala bilər.
+        if (request.ItemType != CatalogItemType.Exam) _currentUser.EnsureNotPupil();
+
         var cart = await GetOrCreateCartAsync(userId, ct);
 
         var price = request.ItemType switch

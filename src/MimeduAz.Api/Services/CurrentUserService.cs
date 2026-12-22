@@ -33,6 +33,9 @@ public sealed class CurrentUserService : ICurrentUserService
 
     public bool IsAdmin => Principal?.IsInRole(AppRoles.Admin) == true;
 
+    public bool IsPupil =>
+        Principal?.IsInRole(AppRoles.Pupil) == true && !Principal.IsInRole(AppRoles.Teacher) && !IsAdmin;
+
     public Guid RequireUserId() =>
         UserId ?? throw new UnauthorizedException();
 }

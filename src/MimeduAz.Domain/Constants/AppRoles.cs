@@ -8,9 +8,17 @@ public static class AppRoles
     /// <summary>Şagirdin bütün imkanları + Resurs Bankına material yükləmək.</summary>
     public const string Teacher = "Teacher";
 
+    /// <summary>
+    /// Məktəb şagirdi (22.12.2026-dan "Şagirdəm" seçənlər) — <see cref="Student"/> ilə birlikdə verilir.
+    /// Təlim, qovluq və material görmür; sınaqlar və şagirdlərə açılmış linklər açıqdır.
+    /// Köhnə <see cref="Student"/> hesablarının çoxu müəllimdir, onlara aid deyil.
+    /// Cavablarda rol kimi göndərilmir (köhnə tətbiqlər tanımır) — əvəzində <c>isPupil</c>.
+    /// </summary>
+    public const string Pupil = "Pupil";
+
     public const string Admin = "Admin";
 
-    public static readonly string[] All = { Student, Teacher, Admin };
+    public static readonly string[] All = { Student, Teacher, Pupil, Admin };
 
     /// <summary>Resurs yükləyə/sata bilən rollar.</summary>
     public const string AuthorRoles = Teacher + "," + Admin;

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MimeduAz.Application.Common;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Mappings;
@@ -48,6 +49,12 @@ public sealed class ResourceService : IResourceService
             .Include(r => r.Author)
             .Include(r => r.Quiz)
             .Where(r => r.Status == status);
+
+        if (_currentUser.IsPupil)
+        {
+            q = q.Where(r => r.VisibleToStudents && !r.IsPaid
+                && (r.Type == ResourceType.Video || r.Type == ResourceType.ExternalLink));
+        }
 
         if (!string.IsNullOrWhiteSpace(query.Subject))
         {
@@ -104,6 +111,8 @@ public sealed class ResourceService : IResourceService
             .Include(r => r.Quiz)
             .FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw NotFoundException.For("Resurs", id);
+
+        await EnsurePupilCanOpenAsync(resource, ct);
 
         // Təsdiqlənməmiş resursu yalnız müəllifi və admin görə bilər.
         if (resource.Status != ResourceStatus.Approved
@@ -177,15 +186,10 @@ public sealed class ResourceService : IResourceService
 
         // Xarici linki ödənişli satmaq mənasızdır - link bir dəfə paylaşıldıqdan
         // sonra ona nəzarət etmək mümkün deyil.
-        if (request.Type == ResourceType.ExternalLink && request.IsPaid)
-        {
-            throw new ValidationFailedException(
-                "isPaid", "Xarici link resursu yalnız pulsuz ola bilər. Ödənişli satış üçün video dərs və ya fayl yükləyin.");
-        }
-
         if (request.IsPaid)
         {
-            await _db.EnsureCanSellAsync(_currentUser, ct);
+            throw new ValidationFailedException(
+                "isPaid", "Video və xarici linklər yalnız pulsuz paylaşılır. Ödənişli satış üçün fayl yükləyin.");
         }
 
         var resource = new Resource
@@ -195,8 +199,10 @@ public sealed class ResourceService : IResourceService
             Grade = request.Grade,
             Type = request.Type,
             AuthorId = authorId,
-            IsPaid = request.IsPaid,
-            Price = request.IsPaid ? request.Price : 0m,
+            IsPaid = false,
+            Price = 0m,
+            // Seçim göndərilməyibsə: oyun və xarici link şagirdlərə açıq, video yalnız müəllimlərə.
+            VisibleToStudents = request.VisibleToStudents ?? request.Type == ResourceType.ExternalLink,
             Status = ResourceStatus.Pending,
             ExternalUrl = request.ExternalUrl.Trim(),
             CreatedAt = DateTime.UtcNow
@@ -213,6 +219,32 @@ public sealed class ResourceService : IResourceService
         await _notifications.NotifyAdminsOfPendingResourceAsync(resource, ct);
 
         return resource.ToDetailDto(AuthorView);
+    }
+
+    public async Task<ResourceDetailDto> SetStudentVisibilityAsync(Guid id, bool visible, CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+
+        var resource = await _db.Resources
+            .Include(r => r.Author)
+            .Include(r => r.Quiz)
+            .FirstOrDefaultAsync(r => r.Id == id && r.Status != ResourceStatus.Removed, ct)
+            ?? throw NotFoundException.For("Resurs", id);
+
+        if (resource.AuthorId != userId && !_currentUser.IsAdmin)
+        {
+            throw new ForbiddenException("Yalnız öz resursunuzu dəyişə bilərsiniz.");
+        }
+
+        if (visible && (!resource.IsLinkBased || resource.IsPaid))
+        {
+            throw new BadRequestException("Şagirdlərə yalnız pulsuz video və xarici linklər açıla bilər.");
+        }
+
+        resource.VisibleToStudents = visible;
+        await _db.SaveChangesAsync(ct);
+
+        return resource.ToDetailDto(await BuildViewAsync(resource, ct));
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct)
@@ -290,6 +322,8 @@ public sealed class ResourceService : IResourceService
         var resource = await _db.Resources
             .FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw NotFoundException.For("Resurs", id);
+
+        await EnsurePupilCanOpenAsync(resource, ct);
 
         var isOwner = _currentUser.UserId is not null && resource.AuthorId == _currentUser.UserId;
 
@@ -421,6 +455,11 @@ public sealed class ResourceService : IResourceService
             .OrderByDescending(r => r.Downloads)
             .ToListAsync(ct);
 
+        if (_currentUser.IsPupil)
+        {
+            resources = resources.Where(r => r.IsOpenToPupils()).ToList();
+        }
+
         return new AuthorProfileDto(
             author.Id,
             author.FullName,
@@ -429,6 +468,13 @@ public sealed class ResourceService : IResourceService
             resources.Sum(r => r.Downloads),
             await MapManyAsync(resources, ct),
             author.TeacherVerifiedAt is not null);
+    }
+
+    /// <summary>Şagirdə yalnız açıq linklər; hesabı dəyişməzdən əvvəl aldığı material onda qalır.</summary>
+    private async Task EnsurePupilCanOpenAsync(Resource resource, CancellationToken ct)
+    {
+        if (!_currentUser.IsPupil || resource.IsOpenToPupils()) return;
+        if (!(await GetPurchasedIdsAsync(new[] { resource.Id }, ct)).Contains(resource.Id)) _currentUser.EnsureNotPupil();
     }
 
     /// <summary>Yeni yaradılan resurs həmişə müəllifin öz gözü ilə qaytarılır.</summary>

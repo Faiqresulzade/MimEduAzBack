@@ -59,6 +59,19 @@ public sealed class NotificationsController : ControllerBase
         Guid id, [FromServices] IPasswordResetService reset, CancellationToken ct) =>
         Ok(await reset.IssueForUserAsync(id, ct));
 
+    /// <summary>Hesab növünü dəyişir (müəllim ↔ şagird). Admin hesabında 400.</summary>
+    [HttpPut("admin/users/{id:guid}/account-type")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetAccountType(
+        Guid id, MimeduAz.Contracts.Admin.SetAccountTypeRequest request, [FromServices] IAuthService auth, CancellationToken ct)
+    {
+        if (request.AccountType is not { } type) return BadRequest();
+        await auth.SetAccountTypeAsync(id, type, ct);
+        return NoContent();
+    }
+
     /// <summary>Ödənişli satış üçün müəllimdən ixtisas sənədi istəyir (24 saatda bir dəfə).</summary>
     [HttpPost("admin/users/{id:guid}/request-verification")]
     [Authorize(Roles = AppRoles.Admin)]

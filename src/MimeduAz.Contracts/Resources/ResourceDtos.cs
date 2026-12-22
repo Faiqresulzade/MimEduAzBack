@@ -28,7 +28,9 @@ public sealed record ResourceDto(
     DateTime CreatedAt,
     DateTime? ApprovedAt,
     /// <summary>Müəllifin ixtisası admin tərəfindən təsdiqlənib.</summary>
-    bool AuthorVerified);
+    bool AuthorVerified,
+    /// <summary>Şagird hesablarına açıqdır (müəllifin seçimi).</summary>
+    bool VisibleToStudents);
 
 /// <summary>Resursun detal səhifəsi üçün model.</summary>
 public sealed record ResourceDetailDto(
@@ -59,7 +61,9 @@ public sealed record ResourceDetailDto(
     DateTime CreatedAt,
     DateTime? ApprovedAt,
     /// <summary>Müəllifin ixtisası admin tərəfindən təsdiqlənib.</summary>
-    bool AuthorVerified);
+    bool AuthorVerified,
+    /// <summary>Şagird hesablarına açıqdır (müəllifin seçimi).</summary>
+    bool VisibleToStudents);
 
 /// <summary>Resurs yükləmə sorğusu (multipart/form-data ilə fayl birlikdə göndərilir).</summary>
 public sealed class CreateResourceRequest
@@ -71,6 +75,8 @@ public sealed class CreateResourceRequest
     public bool IsPaid { get; set; }
     public decimal Price { get; set; }
 }
+
+public sealed record StudentVisibilityRequest(bool Visible);
 
 /// <summary>Fayl yükləmə üçün servis qatına ötürülən model (ASP.NET tiplərindən asılı deyil).</summary>
 public sealed record ResourceFileUpload(Stream Content, string FileName, long Length, string? ContentType);
@@ -113,7 +119,10 @@ public sealed class CreateResourceLinkRequest
     /// <summary>Materialın ünvanı (http/https).</summary>
     public string ExternalUrl { get; set; } = string.Empty;
 
-    /// <summary><c>ExternalLink</c> tipində həmişə false olmalıdır.</summary>
+    /// <summary>Şagird hesablarına açıqdırmı. Göndərilməsə: xarici link — açıq, video — bağlı.</summary>
+    public bool? VisibleToStudents { get; set; }
+
+    /// <summary>Həmişə false olmalıdır — video və linklər yalnız pulsuzdur.</summary>
     public bool IsPaid { get; set; }
 
     public decimal Price { get; set; }

@@ -34,6 +34,8 @@ public interface IResourceService
     /// kataloqdan çıxarılır (Removed), qalanları faylı ilə birlikdə tam silinir.
     /// </summary>
     Task DeleteAsync(Guid id, CancellationToken ct);
+    /// <summary>Video və ya linki şagird hesablarına açır/bağlayır. Yalnız müəllifi və ya admin.</summary>
+    Task<ResourceDetailDto> SetStudentVisibilityAsync(Guid id, bool visible, CancellationToken ct);
     Task<ResourceDownloadDto> DownloadAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<ResourceDto>> GetMineAsync(CancellationToken ct);
 

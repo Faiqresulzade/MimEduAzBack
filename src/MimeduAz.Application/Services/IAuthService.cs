@@ -1,4 +1,5 @@
 using MimeduAz.Contracts.Auth;
+using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Services;
 
@@ -33,6 +34,9 @@ public interface IAuthService
     /// material yükləyə bilsin. Artıq müəllifdirsə heç nə dəyişmir (idempotent).
     /// </summary>
     Task<UserDto> BecomeAuthorAsync(BecomeAuthorRequest request, CancellationToken ct);
+
+    /// <summary>Admin: istifadəçinin hesab növünü dəyişir (müəllim ↔ şagird) və ona bildiriş göndərir.</summary>
+    Task SetAccountTypeAsync(Guid userId, AccountType accountType, CancellationToken ct);
 
     /// <summary>
     /// Cari istifadəçinin hesabını silir (Google Play tələbi). Şəxsi data (ad, e-poçt, fənn,

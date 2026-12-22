@@ -127,6 +127,15 @@ public sealed class ResourcesController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Video və ya linki şagird hesablarına açır/bağlayır (müəllifi və ya admin).</summary>
+    [HttpPut("{id:guid}/student-visibility")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(typeof(ResourceDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ResourceDetailDto>> SetStudentVisibility(
+        Guid id, StudentVisibilityRequest request, CancellationToken ct) =>
+        Ok(await _resources.SetStudentVisibilityAsync(id, request.Visible, ct));
+
     /// <summary>
     /// Resursu endirir: endirmə sayını artırır və fayl linkini qaytarır.
     /// Link əsaslı resurslarda fayl yerinə xarici ünvan qayıdır (<c>isExternal: true</c>) —

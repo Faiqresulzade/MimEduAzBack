@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeduAz.Application.Common.Options;
+using MimeduAz.Application.Common;
 using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Mappings;
@@ -137,11 +138,13 @@ public sealed class TrainingService : ITrainingService
         // frontend kataloqda IsArchived olanları göstərmir.
         var includeArchived = _currentUser.IsAdmin;
         var userId = _currentUser.UserId;
+        // Şagird yalnız (hesabı dəyişməzdən əvvəl) yazıldığı təlimi görür.
+        var isPupil = _currentUser.IsPupil;
 
         var trainings = await _db.Trainings
             .AsNoTracking()
             .Where(t => includeArchived
-                || !t.IsArchived
+                || (!t.IsArchived && !isPupil)
                 || (userId != null && t.Enrollments.Any(e => e.UserId == userId)))
             .OrderBy(t => t.Format)
             .ThenBy(t => t.Name)
@@ -169,6 +172,8 @@ public sealed class TrainingService : ITrainingService
 
         var isEnrolled = _currentUser.UserId is { } userId
             && await _db.Enrollments.AnyAsync(e => e.TrainingId == id && e.UserId == userId, ct);
+
+        if (!isEnrolled) _currentUser.EnsureNotPupil();
 
         return training.ToDetailDto(seatsTaken, lessonCount, isEnrolled);
     }

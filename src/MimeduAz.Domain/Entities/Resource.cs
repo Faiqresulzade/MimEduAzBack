@@ -44,6 +44,12 @@ public class Resource
     /// <summary>Materialın faylı yox, xarici linki varmı.</summary>
     public bool IsLinkBased => Type is ResourceType.Video or ResourceType.ExternalLink;
 
+    /// <summary>
+    /// Şagird hesablarına açıqdırmı — müəllif seçir. Yalnız pulsuz link resurslarında mənalıdır;
+    /// fayllar şagirdə heç vaxt açılmır.
+    /// </summary>
+    public bool VisibleToStudents { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ApprovedAt { get; set; }
 

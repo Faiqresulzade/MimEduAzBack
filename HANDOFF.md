@@ -352,3 +352,5 @@ Sayt:
 - **Vergi hesabı hələ yoxdur**: müəllif payı vergidən əvvəl göstərilir; dərəcələri istifadəçinin vergi məsləhətçisi təsdiqləyəndən sonra əlavə olunacaq.
 
 **Sonraya saxlanılıb** (istifadəçi sayt işləri bitəndə xatırlatmağı istəyib): köməkçi (Əsrə xanım) üçün yalnız qovluqları və üzvləri görən ayrıca giriş.
+
+- **Şagird hesabı** (22.12, migration `StudentVisibility`: `resources.VisibleToStudents` + `Pupil` rolu): qeydiyyatda «Müəlliməm»/«Şagirdəm». 22.12-dən «Şagirdəm» seçənlərə `Student` + `Pupil` verilir; cavablarda `Pupil` rol kimi yox, `isPupil` kimi gedir (köhnə tətbiqlər tanımır). Köhnə `Student` hesablarının çoxu müəllimdir — onlara məhdudiyyət **yoxdur**, çevirməyin. Qaydalar `PupilAccess.cs`-dədir: şagird təlim, qovluq, fayl görmür; sınaq (ödənişli də) və müəllifin şagirdlərə açdığı pulsuz video/linklər açıqdır. Xarici link default açıq, video default bağlı (`PUT /resources/{id}/student-visibility`). Yeni video/link yalnız pulsuzdur. Şagird «Müəllif ol» edə bilməz (403) — `PUT /admin/users/{id}/account-type` (Admin → İstifadəçilər → «Hesab növü»). Qeyd: pulsuz fayllar qonağa onsuz da açıqdır, hesabdan çıxan şagird onları görər.

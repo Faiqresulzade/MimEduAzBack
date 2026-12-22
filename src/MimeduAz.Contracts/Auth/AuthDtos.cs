@@ -54,7 +54,9 @@ public sealed record UserDto(
     bool CanPublishResources,
     DateTime CreatedAt,
     /// <summary>Əlaqə nömrəsi (+994...). Təlimə yazılanda istənilir; null — verilməyib.</summary>
-    string? PhoneNumber);
+    string? PhoneNumber,
+    /// <summary>Məktəb şagirdi hesabı: təlim, qovluq və fayl materialları bağlıdır.</summary>
+    bool IsPupil = false);
 
 public sealed class UpdatePhoneRequest
 {
