@@ -225,65 +225,67 @@ public sealed class AiQuotaService : IAiQuotaService
             return;
         }
 
-        var quota = await ComputeAsync(userId, feature, ct);
+        var quota = (await ComputeAllAsync(userId, ct)).FirstOrDefault(q => q.Feature == Key(feature));
         if (quota is not null && quota.Remaining <= 0)
         {
             throw new AiQuotaExceededException(ExhaustedMessage(feature));
         }
     }
 
-    private async Task<AiFeatureQuotaDto?> ComputeAsync(Guid userId, AiFeature feature, CancellationToken ct)
+    /// <summary>
+    /// Verilən müəllimlərin limitləri — say nə qədər olsa da bazaya cəmi iki sorğu gedir
+    /// (hər müəllim və funksiya üçün ayrıca sorğu admin səhifəsini dəqiqələrlə gözlədirdi).
+    /// </summary>
+    private async Task<Dictionary<Guid, IReadOnlyList<AiFeatureQuotaDto>>> ComputeAsync(
+        IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {
-        var baseLimit = BaseLimit(feature);
-        if (baseLimit is null)
-        {
-            return null;
-        }
-
-        var (limit, monthly) = baseLimit.Value;
         var monthStart = MonthStartUtc;
 
-        var usedQuery = _db.AiUsageLogs.Where(l => l.UserId == userId && l.Feature == feature && l.Success);
-        var grantQuery = _db.AiQuotaGrants.Where(g => g.UserId == userId && g.Feature == feature);
-
-        if (monthly)
-        {
-            usedQuery = usedQuery.Where(l => l.CreatedAt >= monthStart);
-            grantQuery = grantQuery.Where(g => g.PeriodStart == monthStart);
-        }
-        else
-        {
-            grantQuery = grantQuery.Where(g => g.PeriodStart == null);
-        }
-
-        var used = await usedQuery.CountAsync(ct);
-        var extra = await grantQuery.SumAsync(g => (int?)g.Amount, ct) ?? 0;
-        var total = limit + extra;
-
-        return new AiFeatureQuotaDto(
-            Key(feature),
-            Label(feature),
-            monthly ? "month" : "total",
-            total,
-            used,
-            Math.Max(0, total - used),
-            monthly ? NextMonthStartUtc : null);
-    }
-
-    private async Task<IReadOnlyList<AiFeatureQuotaDto>> ComputeAllAsync(Guid userId, CancellationToken ct)
-    {
-        var list = new List<AiFeatureQuotaDto>();
-        foreach (var feature in TeacherFeatures)
-        {
-            var quota = await ComputeAsync(userId, feature, ct);
-            if (quota is not null)
+        var used = await _db.AiUsageLogs.AsNoTracking()
+            .Where(l => l.UserId != null && userIds.Contains(l.UserId.Value) && l.Success)
+            .GroupBy(l => new { l.UserId, l.Feature })
+            .Select(g => new
             {
-                list.Add(quota);
-            }
-        }
+                UserId = g.Key.UserId!.Value,
+                g.Key.Feature,
+                Total = g.Count(),
+                Month = g.Sum(l => l.CreatedAt >= monthStart ? 1 : 0)
+            })
+            .ToListAsync(ct);
+        var usedBy = used.ToDictionary(u => (u.UserId, u.Feature));
 
-        return list;
+        var grants = await _db.AiQuotaGrants.AsNoTracking()
+            .Where(g => userIds.Contains(g.UserId))
+            .Select(g => new { g.UserId, g.Feature, g.PeriodStart, g.Amount })
+            .ToListAsync(ct);
+        var grantsBy = grants.ToLookup(g => (g.UserId, g.Feature));
+
+        return userIds.Distinct().ToDictionary(id => id, id =>
+        {
+            var list = new List<AiFeatureQuotaDto>();
+            foreach (var feature in TeacherFeatures)
+            {
+                if (BaseLimit(feature) is not var (limit, monthly))
+                {
+                    continue;
+                }
+
+                usedBy.TryGetValue((id, feature), out var usage);
+                var count = (monthly ? usage?.Month : usage?.Total) ?? 0;
+                var total = limit + grantsBy[(id, feature)]
+                    .Where(g => monthly ? g.PeriodStart == monthStart : g.PeriodStart == null)
+                    .Sum(g => g.Amount);
+                list.Add(new AiFeatureQuotaDto(
+                    Key(feature), Label(feature), monthly ? "month" : "total",
+                    total, count, Math.Max(0, total - count), monthly ? NextMonthStartUtc : null));
+            }
+
+            return (IReadOnlyList<AiFeatureQuotaDto>)list;
+        });
     }
+
+    private async Task<IReadOnlyList<AiFeatureQuotaDto>> ComputeAllAsync(Guid userId, CancellationToken ct) =>
+        (await ComputeAsync(new[] { userId }, ct))[userId];
 
     private async Task LogAsync(Guid userId, AiFeature feature, int images, bool success, CancellationToken ct)
     {
@@ -413,12 +415,16 @@ public sealed class AiQuotaService : IAiQuotaService
         var weekStart = WeekStartUtc;
         var monthStart = MonthStartUtc;
 
-        async Task<AiPeriodTotalsDto> Totals(string period, DateTime from)
+        // Bir sorğu: həftə əvvəlki ayda başlaya bilər.
+        var periodStart = weekStart < monthStart ? weekStart : monthStart;
+        var periodRows = await _db.AiUsageLogs.AsNoTracking()
+            .Where(l => l.CreatedAt >= periodStart)
+            .Select(l => new { l.CreatedAt, l.Feature, l.Success, l.PromptTokens, l.CompletionTokens, l.CostUsd })
+            .ToListAsync(ct);
+
+        AiPeriodTotalsDto Totals(string period, DateTime from)
         {
-            var rows = await _db.AiUsageLogs.AsNoTracking()
-                .Where(l => l.CreatedAt >= from)
-                .Select(l => new { l.Success, l.PromptTokens, l.CompletionTokens, l.CostUsd })
-                .ToListAsync(ct);
+            var rows = periodRows.Where(l => l.CreatedAt >= from).ToList();
             return new AiPeriodTotalsDto(
                 period,
                 rows.Count,
@@ -430,15 +436,12 @@ public sealed class AiQuotaService : IAiQuotaService
 
         var totals = new List<AiPeriodTotalsDto>
         {
-            await Totals("today", dayStart),
-            await Totals("week", weekStart),
-            await Totals("month", monthStart)
+            Totals("today", dayStart),
+            Totals("week", weekStart),
+            Totals("month", monthStart)
         };
 
-        var monthRows = await _db.AiUsageLogs.AsNoTracking()
-            .Where(l => l.CreatedAt >= monthStart)
-            .Select(l => new { l.Feature, l.CostUsd })
-            .ToListAsync(ct);
+        var monthRows = periodRows.Where(l => l.CreatedAt >= monthStart).ToList();
         var features = monthRows
             .GroupBy(r => r.Feature)
             .OrderBy(g => g.Key)
@@ -469,6 +472,7 @@ public sealed class AiQuotaService : IAiQuotaService
             .Select(u => new { u.Id, u.FullName, u.Email })
             .ToDictionaryAsync(u => u.Id, ct);
 
+        var quotas = await ComputeAsync(userIds, ct);
         var teachers = new List<AiTeacherUsageDto>();
         foreach (var id in userIds)
         {
@@ -482,7 +486,7 @@ public sealed class AiQuotaService : IAiQuotaService
                 stats?.CostThisMonth ?? 0,
                 stats?.CostTotal ?? 0,
                 stats?.LastUsedAt,
-                await ComputeAllAsync(id, ct)));
+                quotas[id]));
         }
 
         var todayCount = totals[0].Requests;
