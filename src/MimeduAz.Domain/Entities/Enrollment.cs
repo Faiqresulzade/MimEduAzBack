@@ -20,5 +20,14 @@ public class Enrollment
     /// <summary>Təlim 100% tamamlandığı an.</summary>
     public DateTime? CompletedAt { get; set; }
 
+    /// <summary>Drive-dakı videolara baxacağı Gmail (saytdakı e-poçtdan fərqli ola bilər).</summary>
+    public string? DriveEmail { get; set; }
+
+    /// <summary>Gmail-in yazıldığı/dəyişdirildiyi an — gözləyənləri xatırlatmaq üçün.</summary>
+    public DateTime? DriveRequestedAt { get; set; }
+
+    /// <summary>Admin videonu Drive-da bu Gmail ilə paylaşıb. null — Drive linkləri hələ gizlidir.</summary>
+    public DateTime? DriveGrantedAt { get; set; }
+
     public ICollection<LessonCompletion> CompletedLessons { get; set; } = new List<LessonCompletion>();
 }

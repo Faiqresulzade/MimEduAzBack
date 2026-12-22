@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using MimeduAz.Application.Services;
 using MimeduAz.Contracts.Common;
 using MimeduAz.Contracts.Exams;
+using MimeduAz.Contracts.Folders;
 using MimeduAz.Contracts.Trainings;
 using MimeduAz.Domain.Constants;
 
@@ -183,6 +184,37 @@ public sealed class TrainingsController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<TrainingCartInterestDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<TrainingCartInterestDto>>> GetCartInterest(Guid id, CancellationToken ct)
         => Ok(await _trainings.GetCartInterestAsync(id, ct));
+
+    /// <summary>Drive videolarına baxmaq üçün Gmail. Yalnız təlimə yazılan. Dəyişəndə giriş yenidən verilməlidir.</summary>
+    [HttpPut("{id:guid}/drive-email")]
+    [Authorize]
+    [ProducesResponseType(typeof(TrainingLessonsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<TrainingLessonsDto>> SetDriveEmail(
+        Guid id, UpdateDriveEmailRequest request, CancellationToken ct) =>
+        Ok(await _trainings.SetDriveEmailAsync(id, request.Email, ct));
+
+    /// <summary>«Giriş verildi»: admin videonu Drive-da paylaşıb, linklər müəllimə açılır. Yalnız Admin.</summary>
+    [HttpPost("{id:guid}/enrollments/{enrollmentId:guid}/drive-access")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GrantDrive(Guid id, Guid enrollmentId, CancellationToken ct)
+    {
+        await _trainings.SetDriveAccessAsync(id, enrollmentId, true, ct);
+        return NoContent();
+    }
+
+    /// <summary>Saytda Drive linklərini yenidən gizlədir. Yalnız Admin.</summary>
+    [HttpDelete("{id:guid}/enrollments/{enrollmentId:guid}/drive-access")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RevokeDrive(Guid id, Guid enrollmentId, CancellationToken ct)
+    {
+        await _trainings.SetDriveAccessAsync(id, enrollmentId, false, ct);
+        return NoContent();
+    }
 
     /// <summary>Bir qeydiyyatı silir (məs. sınaq qeydiyyatı). Yalnız Admin.</summary>
     [HttpDelete("{id:guid}/enrollments/{enrollmentId:guid}")]

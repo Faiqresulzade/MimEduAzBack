@@ -88,6 +88,7 @@ public sealed class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollmen
 
         builder.Property(e => e.Status).IsRequired().HasConversion<string>().HasMaxLength(20);
         builder.Property(e => e.ProgressPercent).HasDefaultValue(0);
+        builder.Property(e => e.DriveEmail).HasMaxLength(256);
 
         builder.HasOne(e => e.User)
             .WithMany(u => u.Enrollments)

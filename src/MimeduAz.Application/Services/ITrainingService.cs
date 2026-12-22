@@ -37,6 +37,12 @@ public interface ITrainingService
     /// </summary>
     Task RemoveEnrollmentAsync(Guid id, Guid enrollmentId, CancellationToken ct);
 
+    /// <summary>Yazılan müəllim Drive videolarına baxacağı Gmail-i yazır; adminə bildiriş gedir.</summary>
+    Task<TrainingLessonsDto> SetDriveEmailAsync(Guid trainingId, string email, CancellationToken ct);
+
+    /// <summary>Admin videonu Drive-da paylaşıb (və ya girişi geri alıb). Yalnız Admin.</summary>
+    Task SetDriveAccessAsync(Guid trainingId, Guid enrollmentId, bool granted, CancellationToken ct);
+
     /// <summary>Posteri yükləyir (köhnəsi varsa əvəz olunur). Yalnız Admin.</summary>
     Task<TrainingDetailDto> SetPosterAsync(Guid id, TrainingPosterUpload poster, CancellationToken ct);
 

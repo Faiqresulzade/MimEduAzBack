@@ -76,6 +76,12 @@ public sealed class OrderFulfillment
                     Status = EnrollmentStatus.InProgress,
                     EnrolledAt = DateTime.UtcNow
                 });
+
+                if (await _db.HasDriveVideosAsync(trainingId, ct))
+                {
+                    var trainingName = order.Items.First(i => i.ItemType == CatalogItemType.Training && i.ItemId == trainingId).Name;
+                    _db.AskDriveEmail(userId.Value, trainingId, trainingName);
+                }
             }
 
             await GrantFoldersAsync(order, userId.Value, ct);
@@ -172,8 +178,27 @@ public sealed class OrderFulfillment
 
         var revoke = trainingIds.Except(stillPaid).ToList();
         var enrollments = await _db.Enrollments
+            .Include(e => e.User)
+            .Include(e => e.Training)
             .Where(e => e.UserId == order.UserId && revoke.Contains(e.TrainingId))
             .ToListAsync(ct);
+
+        // Ödəniş qaytarılıb: Drive-dakı icazəni yalnız admin geri ala bilər.
+        foreach (var enrollment in enrollments.Where(e => e.DriveGrantedAt is not null))
+        {
+            var adminIds = await _db.UserRoles
+                .Where(ur => _db.Roles.Any(r => r.Id == ur.RoleId && r.Name == AppRoles.Admin))
+                .Select(ur => ur.UserId)
+                .ToListAsync(ct);
+            foreach (var adminId in adminIds)
+            {
+                _db.AddNotification(
+                    adminId, NotificationKinds.Admin, "Drive-dan çıxarın: ödəniş qaytarılıb",
+                    $"{enrollment.User?.FullName} ({enrollment.DriveEmail}) — «{enrollment.Training?.Name}».",
+                    TrainingReminderService.Link);
+            }
+        }
+
         _db.Enrollments.RemoveRange(enrollments);
     }
 

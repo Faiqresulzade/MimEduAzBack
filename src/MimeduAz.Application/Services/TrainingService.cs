@@ -7,6 +7,7 @@ using MimeduAz.Application.Common.Exceptions;
 using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Mappings;
 using MimeduAz.Contracts.Trainings;
+using MimeduAz.Domain.Constants;
 using MimeduAz.Domain.Entities;
 using MimeduAz.Domain.Enums;
 
@@ -23,6 +24,7 @@ public sealed class TrainingService : ITrainingService
     private readonly ICertificateService _certificates;
     private readonly IFileStorageService _files;
     private readonly IPosterImageProcessor _posters;
+    private readonly INotificationService _notifications;
     private readonly FileStorageOptions _storage;
     private readonly ILogger<TrainingService> _logger;
 
@@ -32,6 +34,7 @@ public sealed class TrainingService : ITrainingService
         ICertificateService certificates,
         IFileStorageService files,
         IPosterImageProcessor posters,
+        INotificationService notifications,
         IOptions<FileStorageOptions> storage,
         ILogger<TrainingService> logger)
     {
@@ -40,6 +43,7 @@ public sealed class TrainingService : ITrainingService
         _certificates = certificates;
         _files = files;
         _posters = posters;
+        _notifications = notifications;
         _storage = storage.Value;
         _logger = logger;
     }
@@ -170,11 +174,14 @@ public sealed class TrainingService : ITrainingService
                 Training = t,
                 SeatsTaken = t.Enrollments.Count,
                 LessonCount = t.Lessons.Count,
+                DrivePending = includeArchived && t.Lessons.Any(l => l.VideoUrl != null && l.VideoUrl.Contains(DriveVideos.Host))
+                    ? t.Enrollments.Count(e => e.DriveEmail != null && e.DriveGrantedAt == null)
+                    : 0,
                 ExamId = _db.Exams.Where(e => e.TrainingId == t.Id).Select(e => (Guid?)e.Id).FirstOrDefault()
             })
             .ToListAsync(ct);
 
-        return trainings.Select(x => x.Training.ToDto(x.SeatsTaken, x.LessonCount, x.ExamId)).ToList();
+        return trainings.Select(x => x.Training.ToDto(x.SeatsTaken, x.LessonCount, x.ExamId) with { DrivePending = x.DrivePending }).ToList();
     }
 
     public async Task<TrainingDetailDto> GetByIdAsync(Guid id, CancellationToken ct)
@@ -390,6 +397,16 @@ public sealed class TrainingService : ITrainingService
                 Title = "Təlimin videoyazısı",
                 VideoUrl = url
             });
+
+            if (DriveVideos.IsDrive(url))
+            {
+                // Əvvəl yazılanlar videoya pulsuz baxır — Gmail-i hələ yoxdursa istənilir.
+                var waiting = await _db.Enrollments
+                    .Where(e => e.TrainingId == id && e.DriveEmail == null)
+                    .Select(e => e.UserId)
+                    .ToListAsync(ct);
+                foreach (var userId in waiting) _db.AskDriveEmail(userId, id, training.Name);
+            }
         }
 
         await _db.SaveChangesAsync(ct);
@@ -418,8 +435,64 @@ public sealed class TrainingService : ITrainingService
                 e.EnrolledAt,
                 e.ProgressPercent,
                 e.Status == EnrollmentStatus.Completed,
-                e.User != null ? e.User.PhoneNumber : null))
+                e.User != null ? e.User.PhoneNumber : null,
+                e.DriveEmail,
+                e.DriveGrantedAt))
             .ToListAsync(ct);
+    }
+
+    public async Task<TrainingLessonsDto> SetDriveEmailAsync(Guid trainingId, string email, CancellationToken ct)
+    {
+        var userId = _currentUser.RequireUserId();
+        var enrollment = await _db.Enrollments
+            .Include(e => e.User)
+            .Include(e => e.Training)
+            .FirstOrDefaultAsync(e => e.TrainingId == trainingId && e.UserId == userId, ct)
+            ?? throw new ForbiddenException("Bu təlimə yazılmamısınız.");
+
+        email = email.Trim().ToLowerInvariant();
+        if (enrollment.DriveEmail != email)
+        {
+            var old = enrollment.DriveGrantedAt is null ? null : enrollment.DriveEmail;
+            enrollment.DriveEmail = email;
+            enrollment.DriveRequestedAt = DateTime.UtcNow;
+            enrollment.DriveGrantedAt = null;
+            await _db.SaveChangesAsync(ct);
+
+            await _notifications.NotifyAdminsAsync(
+                old is null ? "Video üçün Drive girişi verin" : "Gmail dəyişdi: Drive girişini yeniləyin",
+                $"{enrollment.User!.FullName}, {enrollment.User.PhoneNumber ?? "nömrə yoxdur"} — «{enrollment.Training!.Name}»: {email}."
+                + (old is null ? string.Empty : $" Köhnə Gmail-i ({old}) Drive-dan çıxarın."),
+                TrainingReminderService.Link, ct);
+        }
+
+        return await GetLessonsAsync(trainingId, ct);
+    }
+
+    public async Task SetDriveAccessAsync(Guid trainingId, Guid enrollmentId, bool granted, CancellationToken ct)
+    {
+        var enrollment = await _db.Enrollments
+            .Include(e => e.Training)
+            .FirstOrDefaultAsync(e => e.Id == enrollmentId && e.TrainingId == trainingId, ct)
+            ?? throw NotFoundException.For("Qeydiyyat", enrollmentId);
+
+        if (granted && enrollment.DriveEmail is null)
+        {
+            throw new BadRequestException("Müəllim Gmail-ini hələ yazmayıb.");
+        }
+
+        if (granted == enrollment.DriveGrantedAt is not null) return;
+
+        enrollment.DriveGrantedAt = granted ? DateTime.UtcNow : null;
+        if (granted)
+        {
+            _db.AddNotification(
+                enrollment.UserId, NotificationKinds.Folder, "Videolar sizin üçün açıldı",
+                $"«{enrollment.Training!.Name}» təliminin videolarına baxa bilərsiniz. Google-a {enrollment.DriveEmail} hesabı ilə daxil olun.",
+                $"/telimler/{trainingId}/dersler");
+        }
+
+        await _db.SaveChangesAsync(ct);
     }
 
     public async Task<IReadOnlyList<TrainingCartInterestDto>> GetCartInterestAsync(Guid id, CancellationToken ct) =>
@@ -555,12 +628,16 @@ public sealed class TrainingService : ITrainingService
         var completedAtByLesson = enrollment?.CompletedLessons
             .ToDictionary(c => c.LessonId, c => c.CompletedAt) ?? new Dictionary<Guid, DateTime>();
 
+        // Drive linki yalnız admin həmin Gmail ilə paylaşandan sonra görünür.
+        var hasDrive = lessons.Any(l => DriveVideos.IsDrive(l.VideoUrl));
+        var driveOpen = enrollment is null || enrollment.DriveGrantedAt is not null;
+
         var lessonDtos = lessons.Select(l => new TrainingLessonDto(
             l.Id,
             l.OrderIndex,
             l.Title,
             l.Description,
-            l.VideoUrl,
+            driveOpen || !DriveVideos.IsDrive(l.VideoUrl) ? l.VideoUrl : null,
             l.DurationMinutes,
             completedAtByLesson.ContainsKey(l.Id),
             completedAtByLesson.TryGetValue(l.Id, out var at) ? at : null)).ToList();
@@ -576,7 +653,10 @@ public sealed class TrainingService : ITrainingService
             enrollment?.ProgressPercent ?? 0,
             enrollment?.Status ?? EnrollmentStatus.InProgress,
             certificateCode,
-            await LoadExamAsync(training, userId, completedAtByLesson.Count, lessons.Count, ct));
+            await LoadExamAsync(training, userId, completedAtByLesson.Count, lessons.Count, ct),
+            hasDrive && enrollment is not null
+                ? new TrainingDriveDto(enrollment.DriveEmail, enrollment.DriveGrantedAt is not null)
+                : null);
     }
 
     private async Task<TrainingExamDto?> LoadExamAsync(

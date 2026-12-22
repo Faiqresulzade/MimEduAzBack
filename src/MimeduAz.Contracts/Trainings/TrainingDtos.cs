@@ -30,7 +30,9 @@ public sealed record TrainingDto(
     /// <summary>Yekun imtahanı varsa onun id-si — sertifikat imtahandan keçənə verilir.</summary>
     Guid? ExamId = null,
     /// <summary>Posterdə köhnə tarix qalıb — admin dəyişməlidir.</summary>
-    bool PosterOutdated = false);
+    bool PosterOutdated = false,
+    /// <summary>Gmail-ini yazıb Drive girişi gözləyənlərin sayı (yalnız Admin görür).</summary>
+    int DrivePending = 0);
 
 public sealed record TrainingDetailDto(
     Guid Id,
@@ -81,7 +83,12 @@ public sealed record TrainingLessonsDto(
     int ProgressPercent,
     EnrollmentStatus Status,
     string? CertificateCode,
-    TrainingExamDto? Exam = null);
+    TrainingExamDto? Exam = null,
+    /// <summary>Videolar Drive-dadırsa cari istifadəçinin girişi. Drive videosu yoxdursa null.</summary>
+    TrainingDriveDto? Drive = null);
+
+/// <summary>Drive videolarına giriş: Gmail yazılır, admin Drive-da paylaşıb təsdiqləyir, sonra linklər açılır.</summary>
+public sealed record TrainingDriveDto(string? Email, bool Granted);
 
 /// <summary>Təlimin yekun imtahanı — yazılmış istifadəçinin vəziyyəti ilə.</summary>
 public sealed record TrainingExamDto(
@@ -210,7 +217,9 @@ public sealed record TrainingEnrollmentDto(
     DateTime EnrolledAt,
     int ProgressPercent,
     bool Completed,
-    string? Phone);
+    string? Phone,
+    string? DriveEmail = null,
+    DateTime? DriveGrantedAt = null);
 
 /// <summary>Təlimi səbətinə atıb, hələ ödəniş etməyən istifadəçi (Admin üçün).</summary>
 public sealed record TrainingCartInterestDto(

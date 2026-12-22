@@ -29,6 +29,19 @@ public sealed class TrainingReminderService : ITrainingReminderService
 
     public async Task RemindAdminsAsync(CancellationToken ct)
     {
+        // Pul ödəyən gözləyir, ona görə hər gün xatırladılır. İlk bildiriş Gmail yazılanda dərhal gedib.
+        var dayAgo = DateTime.UtcNow.AddDays(-1);
+        var waiting = await _db.Enrollments.CountAsync(
+            e => e.DriveEmail != null && e.DriveGrantedAt == null && e.DriveRequestedAt < dayAgo
+                && e.Training!.Lessons.Any(l => l.VideoUrl != null && l.VideoUrl.Contains(DriveVideos.Host)), ct);
+        if (waiting > 0)
+        {
+            await RemindAsync(
+                "Drive girişi gözləyən var",
+                $"{waiting} müəllim bir gündən çoxdur videoya giriş gözləyir. Təlimdə «Qeydiyyatlar» bölməsinə baxın.",
+                ct, TimeSpan.FromDays(1));
+        }
+
         // Bakı vaxtı ilə bu gün: son günü dünən və ya əvvəl olan təlim bitib.
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4));
         var trainings = await _db.Trainings
@@ -59,10 +72,10 @@ public sealed class TrainingReminderService : ITrainingReminderService
         }
     }
 
-    private async Task RemindAsync(string title, string body, CancellationToken ct)
+    private async Task RemindAsync(string title, string body, CancellationToken ct, TimeSpan? repeat = null)
     {
         if (title.Length > 200) title = title[..200];
-        var since = DateTime.UtcNow - RepeatAfter;
+        var since = DateTime.UtcNow - (repeat ?? RepeatAfter);
         if (await _db.UserNotifications.AnyAsync(
                 n => n.Kind == NotificationKinds.Admin && n.Title == title && n.CreatedAt > since, ct))
         {
