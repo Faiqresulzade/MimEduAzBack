@@ -101,9 +101,9 @@ public sealed class ExamsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Delete(Guid id, [FromQuery] bool force = false, CancellationToken ct = default)
     {
-        await _exams.DeleteAsync(id, ct);
+        await _exams.DeleteAsync(id, force, ct);
         return NoContent();
     }
 
@@ -120,21 +120,95 @@ public sealed class ExamsController : ControllerBase
     public async Task<ActionResult<ExamImageDto>> UploadImage(
         Guid id, IFormFile file, CancellationToken ct)
     {
-        if (file is null || file.Length == 0)
-        {
-            return BadRequest(new ApiErrorResponse
-            {
-                StatusCode = StatusCodes.Status400BadRequest,
-                Message = "Şəkil göndərilməlidir.",
-                Errors = new Dictionary<string, string[]> { ["file"] = new[] { "Şəkil seçilməyib." } },
-                TraceId = HttpContext.TraceIdentifier
-            });
-        }
+        if (file is null || file.Length == 0) return NoImage();
 
         await using var stream = file.OpenReadStream();
         var upload = new ExamImageUpload(stream, file.FileName, file.Length);
 
         return Ok(await _exams.UploadQuestionImageAsync(id, upload, ct));
+    }
+
+    /// <summary>Sual şəkli — sınaq hələ yaradılmayıb (qaralama).</summary>
+    [HttpPost("images")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    [ProducesResponseType(typeof(ExamImageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ExamImageDto>> UploadDraftImage(IFormFile file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0) return NoImage();
+
+        await using var stream = file.OpenReadStream();
+        return Ok(await _exams.UploadImageAsync(new ExamImageUpload(stream, file.FileName, file.Length), ct));
+    }
+
+    private BadRequestObjectResult NoImage() => BadRequest(new ApiErrorResponse
+    {
+        StatusCode = StatusCodes.Status400BadRequest,
+        Message = "Şəkil göndərilməlidir.",
+        Errors = new Dictionary<string, string[]> { ["file"] = new[] { "Şəkil seçilməyib." } },
+        TraceId = HttpContext.TraceIdentifier
+    });
+
+    /// <summary>Suallar düzgün cavablarla: müəllifə redaktə, adminə moderasiya üçün.</summary>
+    [HttpGet("{id:guid}/content")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(typeof(ExamContentDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamContentDto>> Content(Guid id, CancellationToken ct) =>
+        Ok(await _exams.GetContentAsync(id, ct));
+
+    /// <summary>Sınağı kim işləyib, neçə bal yığıb, hansı suala necə cavab verib (müəllif və admin).</summary>
+    [HttpGet("{id:guid}/results")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(typeof(ExamResultsDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamResultsDto>> Results(Guid id, CancellationToken ct) =>
+        Ok(await _exams.GetResultsAsync(id, ct));
+
+    [HttpGet("{id:guid}/classes")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(typeof(IReadOnlyList<ExamClassDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ExamClassDto>>> Classes(Guid id, CancellationToken ct) =>
+        Ok(await _exams.GetClassesAsync(id, ct));
+
+    /// <summary>Sınağı sinfə verir: şagirdlər kodla, hesab açmadan işləyir.</summary>
+    [HttpPost("{id:guid}/classes")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(typeof(ExamClassDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ExamClassDto>> CreateClass(Guid id, SaveExamClassRequest request, CancellationToken ct) =>
+        Ok(await _exams.CreateClassAsync(id, request, ct));
+
+    [HttpPut("classes/{classId:guid}")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(typeof(ExamClassDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamClassDto>> UpdateClass(
+        Guid classId, SaveExamClassRequest request, CancellationToken ct) =>
+        Ok(await _exams.UpdateClassAsync(classId, request, ct));
+
+    /// <summary>Sinfi nəticələri ilə birlikdə silir.</summary>
+    [HttpDelete("classes/{classId:guid}")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteClass(Guid classId, CancellationToken ct)
+    {
+        await _exams.DeleteClassAsync(classId, ct);
+        return NoContent();
+    }
+
+    [HttpGet("class-attempts/{attemptId:guid}")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(typeof(ExamResultDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamResultDto>> ClassAttempt(Guid attemptId, CancellationToken ct) =>
+        Ok(await _exams.GetClassAttemptResultAsync(attemptId, ct));
+
+    /// <summary>Şagirdin cəhdini silir — yenidən başlaya bilər.</summary>
+    [HttpDelete("class-attempts/{attemptId:guid}")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteClassAttempt(Guid attemptId, CancellationToken ct)
+    {
+        await _exams.DeleteClassAttemptAsync(attemptId, ct);
+        return NoContent();
     }
 
     /// <summary>Müəllimin yaratdığı sınaqlar (bütün statuslar daxil).</summary>

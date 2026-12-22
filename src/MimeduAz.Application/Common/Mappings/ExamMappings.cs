@@ -41,7 +41,9 @@ public static class ExamMappings
             context.IsPurchased,
             CanAccess(exam, context),
             exam.CreatedAt,
-            exam.ApprovedAt);
+            exam.ApprovedAt,
+            exam.IsPrivate,
+            context.IsAuthor || context.IsAdmin ? exam.RejectionReason : null);
     }
 
     public static ExamDetailDto ToDetailDto(
@@ -79,7 +81,8 @@ public static class ExamMappings
             myAttempt,
             exam.CreatedAt,
             exam.ApprovedAt,
-            exam.Author?.TeacherVerifiedAt is not null);
+            exam.Author?.TeacherVerifiedAt is not null,
+            exam.IsPrivate);
     }
 
     public static ExamAttemptSummaryDto ToSummaryDto(this ExamAttempt attempt, string? certificateCode) =>

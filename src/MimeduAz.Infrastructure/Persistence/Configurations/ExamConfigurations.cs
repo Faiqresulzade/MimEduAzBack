@@ -115,3 +115,40 @@ public sealed class ExamAnswerConfiguration : IEntityTypeConfiguration<ExamAnswe
         builder.HasIndex(a => new { a.AttemptId, a.QuestionId }).IsUnique();
     }
 }
+
+public sealed class ExamClassConfiguration : IEntityTypeConfiguration<ExamClass>
+{
+    public void Configure(EntityTypeBuilder<ExamClass> builder)
+    {
+        builder.ToTable("exam_classes");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Name).IsRequired().HasMaxLength(60);
+        builder.Property(c => c.Code).IsRequired().HasMaxLength(12);
+        builder.HasIndex(c => c.Code).IsUnique();
+
+        builder.HasOne(c => c.Exam)
+            .WithMany()
+            .HasForeignKey(c => c.ExamId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasMany(c => c.Attempts)
+            .WithOne(a => a.Class)
+            .HasForeignKey(a => a.ClassId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class ExamClassAttemptConfiguration : IEntityTypeConfiguration<ExamClassAttempt>
+{
+    public void Configure(EntityTypeBuilder<ExamClassAttempt> builder)
+    {
+        builder.ToTable("exam_class_attempts");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.StudentName).IsRequired().HasMaxLength(60);
+        builder.Property(a => a.NameKey).IsRequired().HasMaxLength(60);
+        builder.Property(a => a.Status).IsConcurrencyToken().IsRequired().HasConversion<string>().HasMaxLength(20);
+        builder.Property(a => a.Answers).HasColumnType("integer[]");
+        builder.HasIndex(a => a.Token).IsUnique();
+        builder.HasIndex(a => new { a.ClassId, a.NameKey }).IsUnique();
+    }
+}

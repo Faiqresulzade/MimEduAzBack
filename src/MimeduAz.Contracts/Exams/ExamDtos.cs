@@ -23,7 +23,10 @@ public sealed record ExamDto(
     /// <summary>Cari istifadəçi sınağa indi başlaya bilirmi (pulsuzdur / alıb / müəllifidir / admindir).</summary>
     bool CanAccess,
     DateTime CreatedAt,
-    DateTime? ApprovedAt);
+    DateTime? ApprovedAt,
+    /// <summary>Yalnız müəllimin sinfi üçün — kataloqda yoxdur.</summary>
+    bool IsPrivate = false,
+    string? RejectionReason = null);
 
 /// <summary>Sınağın detalı — bölmələr və hər bölmədəki sual sayı. Sualların özü YOXDUR.</summary>
 public sealed record ExamDetailDto(
@@ -50,7 +53,8 @@ public sealed record ExamDetailDto(
     DateTime CreatedAt,
     DateTime? ApprovedAt,
     /// <summary>Müəllifin ixtisası admin tərəfindən təsdiqlənib.</summary>
-    bool AuthorVerified);
+    bool AuthorVerified,
+    bool IsPrivate = false);
 
 public sealed record ExamSectionSummaryDto(
     Guid Id,
@@ -170,6 +174,9 @@ public sealed class CreateExamRequest
     public bool IsPaid { get; set; }
     public decimal Price { get; set; }
 
+    /// <summary>Yalnız öz sinfi üçün: moderasiyaya və kataloqa düşmür. Ödənişli ola bilməz.</summary>
+    public bool IsPrivate { get; set; }
+
     public List<CreateExamSectionRequest> Sections { get; set; } = new();
 }
 
@@ -184,6 +191,9 @@ public sealed class UpdateExamRequest
     public int PassPercent { get; set; } = 60;
     public bool IsPaid { get; set; }
     public decimal Price { get; set; }
+
+    /// <summary>null — dəyişmir (köhnə tətbiqlər göndərmir).</summary>
+    public bool? IsPrivate { get; set; }
 }
 
 public sealed class CreateExamSectionRequest
@@ -220,3 +230,116 @@ public sealed class RejectExamRequest
 {
     public string? Reason { get; set; }
 }
+
+// ---------------------------------------------------------------- Müəllim: redaktə və nəticələr
+
+/// <summary>Redaktə və moderasiya üçün tam məzmun (düzgün cavablarla). Yalnız müəllif və admin.</summary>
+public sealed record ExamContentDto(
+    Guid Id,
+    string Name,
+    string Description,
+    string Subject,
+    int? Grade,
+    int DurationMinutes,
+    int PassPercent,
+    bool IsPaid,
+    decimal Price,
+    bool IsPrivate,
+    ExamStatus Status,
+    string? RejectionReason,
+    /// <summary>Cəhd varsa suallar dəyişdirilmir — nüsxəsini çıxarmaq olar.</summary>
+    int AttemptCount,
+    IReadOnlyList<ExamContentSectionDto> Sections);
+
+public sealed record ExamContentSectionDto(string Subject, IReadOnlyList<ExamContentQuestionDto> Questions);
+
+public sealed record ExamContentQuestionDto(
+    string QuestionText,
+    string? ImagePath,
+    string? ImageUrl,
+    IReadOnlyList<string> Options,
+    int CorrectOptionIndex);
+
+/// <summary>Sınağı işləyənlərin hamısı: hesabla işləyənlər və sinif kodu ilə işləyənlər.</summary>
+public sealed record ExamResultsDto(
+    Guid ExamId,
+    string ExamName,
+    int PassPercent,
+    int QuestionCount,
+    IReadOnlyList<ExamResultRowDto> Rows,
+    IReadOnlyList<ExamQuestionStatDto> Questions,
+    IReadOnlyList<ExamClassDto> Classes);
+
+public sealed record ExamResultRowDto(
+    Guid Id,
+    string Name,
+    /// <summary>null — saytdakı hesabı ilə işləyib.</summary>
+    Guid? ClassId,
+    string? ClassName,
+    ExamAttemptStatus Status,
+    int ScorePercent,
+    int CorrectCount,
+    int QuestionCount,
+    bool Passed,
+    DateTime StartedAt,
+    DateTime? SubmittedAt,
+    int ElapsedSeconds,
+    /// <summary>Sualların sırası ilə seçilmiş variant; -1 — cavabsız.</summary>
+    IReadOnlyList<int> Answers);
+
+public sealed record ExamQuestionStatDto(
+    string Subject,
+    string QuestionText,
+    string? ImageUrl,
+    int CorrectOptionIndex);
+
+public sealed record ExamClassDto(
+    Guid Id,
+    Guid ExamId,
+    string Name,
+    string Code,
+    bool IsOpen,
+    bool ShowAnswers,
+    int AttemptCount,
+    DateTime CreatedAt);
+
+public sealed class SaveExamClassRequest
+{
+    public string Name { get; set; } = string.Empty;
+    public bool IsOpen { get; set; } = true;
+    public bool ShowAnswers { get; set; }
+}
+
+// ---------------------------------------------------------------- Şagird: sinif kodu ilə, hesabsız
+
+public sealed record ClassExamDto(
+    string Code,
+    string ExamName,
+    string Subject,
+    string ClassName,
+    string TeacherName,
+    int QuestionCount,
+    int DurationMinutes,
+    bool IsOpen);
+
+public sealed class StartClassExamRequest
+{
+    public string Name { get; set; } = string.Empty;
+}
+
+/// <summary>Cəhdin vəziyyəti: gedirsə <see cref="Run"/>, bitibsə <see cref="Finish"/> doludur.</summary>
+public sealed record ClassAttemptDto(
+    Guid Token,
+    string StudentName,
+    string ClassName,
+    ExamRunDto? Run,
+    /// <summary>Serverdə saxlanmış cavablar (sual id → variant) — səhifə yenilənəndə bərpa üçün.</summary>
+    IReadOnlyDictionary<Guid, int> SavedAnswers,
+    ClassFinishDto? Finish);
+
+public sealed record ClassFinishDto(
+    int ScorePercent,
+    int CorrectCount,
+    int QuestionCount,
+    /// <summary>Müəllim icazə veribsə düzgün cavablarla təhlil, yoxsa null.</summary>
+    ExamResultDto? Review);

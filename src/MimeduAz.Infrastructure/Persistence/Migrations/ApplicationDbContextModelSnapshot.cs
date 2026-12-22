@@ -583,6 +583,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsPaid")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsPrivate")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -694,6 +697,105 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("exam_attempts", (string)null);
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.ExamClass", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsOpen")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<bool>("ShowAnswers")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("ExamId");
+
+                    b.ToTable("exam_classes", (string)null);
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.ExamClassAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int[]>("Answers")
+                        .IsRequired()
+                        .HasColumnType("integer[]");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CorrectCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("QuestionCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ScorePercent")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("StudentName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("Token")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.HasIndex("ClassId", "NameKey")
+                        .IsUnique();
+
+                    b.ToTable("exam_class_attempts", (string)null);
                 });
 
             modelBuilder.Entity("MimeduAz.Domain.Entities.ExamQuestion", b =>
@@ -1973,6 +2075,28 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MimeduAz.Domain.Entities.ExamClass", b =>
+                {
+                    b.HasOne("MimeduAz.Domain.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.ExamClassAttempt", b =>
+                {
+                    b.HasOne("MimeduAz.Domain.Entities.ExamClass", "Class")
+                        .WithMany("Attempts")
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Class");
+                });
+
             modelBuilder.Entity("MimeduAz.Domain.Entities.ExamQuestion", b =>
                 {
                     b.HasOne("MimeduAz.Domain.Entities.ExamSection", "Section")
@@ -2246,6 +2370,11 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Navigation("Answers");
 
                     b.Navigation("Certificate");
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.ExamClass", b =>
+                {
+                    b.Navigation("Attempts");
                 });
 
             modelBuilder.Entity("MimeduAz.Domain.Entities.ExamQuestion", b =>

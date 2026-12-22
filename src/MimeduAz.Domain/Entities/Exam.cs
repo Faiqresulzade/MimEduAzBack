@@ -39,6 +39,12 @@ public class Exam
 
     public ExamStatus Status { get; set; } = ExamStatus.Pending;
 
+    /// <summary>
+    /// Yalnız müəllimin öz sinfi üçün: kataloqa və moderasiyaya düşmür, sinif kodu ilə işlənir.
+    /// Statusu Pending qalır, ona görə heç bir publik siyahıda görünmür.
+    /// </summary>
+    public bool IsPrivate { get; set; }
+
     /// <summary>Moderasiya rədd edilibsə səbəb.</summary>
     public string? RejectionReason { get; set; }
 

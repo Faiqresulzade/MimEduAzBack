@@ -40,7 +40,33 @@ public interface IExamService
     Task<ExamDetailDto> SaveSectionsAsync(Guid id, SaveExamSectionsRequest request, CancellationToken ct);
 
     /// <summary>Sınağı silir. Cəhd varsa 409 qaytarılır.</summary>
-    Task DeleteAsync(Guid id, CancellationToken ct);
+    /// <param name="force">Yalnız sinif nəticələri varsa, onlarla birlikdə silmək.</param>
+    Task DeleteAsync(Guid id, bool force, CancellationToken ct);
+
+    /// <summary>Sual şəkli — sınaq hələ yaradılmayıb (qaralama).</summary>
+    Task<ExamImageDto> UploadImageAsync(ExamImageUpload image, CancellationToken ct);
+
+    /// <summary>Suallar düzgün cavablarla — redaktə və moderasiya üçün.</summary>
+    Task<ExamContentDto> GetContentAsync(Guid id, CancellationToken ct);
+
+    /// <summary>Sınağı işləyənlər və sual üzrə təhlil (müəllif və admin).</summary>
+    Task<ExamResultsDto> GetResultsAsync(Guid id, CancellationToken ct);
+
+    Task<IReadOnlyList<ExamClassDto>> GetClassesAsync(Guid examId, CancellationToken ct);
+    Task<ExamClassDto> CreateClassAsync(Guid examId, SaveExamClassRequest request, CancellationToken ct);
+    Task<ExamClassDto> UpdateClassAsync(Guid classId, SaveExamClassRequest request, CancellationToken ct);
+    Task DeleteClassAsync(Guid classId, CancellationToken ct);
+    Task<ExamResultDto> GetClassAttemptResultAsync(Guid attemptId, CancellationToken ct);
+
+    /// <summary>Cəhdi silir — şagird eyni adla yenidən başlaya bilər.</summary>
+    Task DeleteClassAttemptAsync(Guid attemptId, CancellationToken ct);
+
+    // Şagird tərəfi: hesabsız, yalnız sinif kodu və cəhdin gizli açarı ilə.
+    Task<ClassExamDto> GetClassExamAsync(string code, CancellationToken ct);
+    Task<ClassAttemptDto> StartClassExamAsync(string code, StartClassExamRequest request, CancellationToken ct);
+    Task<ClassAttemptDto> GetClassAttemptAsync(Guid token, CancellationToken ct);
+    Task SaveClassAnswersAsync(Guid token, SubmitExamRequest request, CancellationToken ct);
+    Task<ClassAttemptDto> SubmitClassAttemptAsync(Guid token, SubmitExamRequest request, CancellationToken ct);
 
     /// <summary>Düsturlu/qrafikli suallar üçün şəkil yükləyir və nisbi yolu qaytarır.</summary>
     Task<ExamImageDto> UploadQuestionImageAsync(Guid examId, ExamImageUpload image, CancellationToken ct);

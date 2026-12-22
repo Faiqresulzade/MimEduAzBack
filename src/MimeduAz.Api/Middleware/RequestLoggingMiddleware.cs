@@ -88,7 +88,15 @@ public sealed class RequestLoggingMiddleware
         }
     }
 
+    /// <summary>Hesabsız şagirdlərin adı, IP-si və cavabları jurnala düşmür (uşaq məlumatı).</summary>
+    private static bool IsClassExamData(PathString path) =>
+        path.StartsWithSegments("/api/v1/class-exams", StringComparison.OrdinalIgnoreCase)
+        || (path.StartsWithSegments("/api/v1/exams", StringComparison.OrdinalIgnoreCase)
+            && (path.Value!.EndsWith("/results", StringComparison.OrdinalIgnoreCase)
+                || path.Value.Contains("/class-attempts/", StringComparison.OrdinalIgnoreCase)));
+
     private bool IsExcluded(PathString path) =>
+        IsClassExamData(path) ||
         _options.ExcludedPathPrefixes.Any(prefix =>
             path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase));
 

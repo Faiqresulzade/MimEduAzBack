@@ -146,7 +146,7 @@ public sealed class AdminService : IAdminService
             .Include(e => e.Author)
             .Include(e => e.Sections)
                 .ThenInclude(s => s.Questions)
-            .Where(e => e.Status == ExamStatus.Pending)
+            .Where(e => e.Status == ExamStatus.Pending && !e.IsPrivate)
             .OrderBy(e => e.CreatedAt)
             .ToListAsync(ct);
 
@@ -462,7 +462,7 @@ public sealed class AdminService : IAdminService
             .Select(g => new
             {
                 Total = g.Count(),
-                Pending = g.Count(e => e.Status == ExamStatus.Pending),
+                Pending = g.Count(e => e.Status == ExamStatus.Pending && !e.IsPrivate),
                 Approved = g.Count(e => e.Status == ExamStatus.Approved),
                 Rejected = g.Count(e => e.Status == ExamStatus.Rejected)
             })

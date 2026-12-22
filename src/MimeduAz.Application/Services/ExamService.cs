@@ -12,7 +12,7 @@ using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Services;
 
-public sealed class ExamService : IExamService
+public sealed partial class ExamService : IExamService
 {
     /// <summary>
     /// Şəbəkə gecikməsi üçün güzəşt. Sayğac sıfıra çatanda frontend avtomatik
@@ -57,7 +57,7 @@ public sealed class ExamService : IExamService
             .Include(e => e.Author)
             .Include(e => e.Sections)
                 .ThenInclude(s => s.Questions)
-            .Where(e => e.Status == status);
+            .Where(e => e.Status == status && !e.IsPrivate);
 
         if (!string.IsNullOrWhiteSpace(query.Subject))
         {
@@ -181,6 +181,7 @@ public sealed class ExamService : IExamService
 
         if (request.IsPaid)
         {
+            RequireNotPrivate(request.IsPrivate);
             await _db.EnsureCanSellAsync(_currentUser, ct);
         }
 
@@ -196,6 +197,7 @@ public sealed class ExamService : IExamService
             IsPaid = request.IsPaid,
             Price = request.IsPaid ? request.Price : 0m,
             Status = ExamStatus.Pending,
+            IsPrivate = request.IsPrivate,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -209,7 +211,7 @@ public sealed class ExamService : IExamService
             exam.Id, exam.Sections.Sum(s => s.Questions.Count));
 
         exam.Author = await _db.Users.FirstOrDefaultAsync(u => u.Id == authorId, ct);
-        await _notifications.NotifyAdminsOfPendingExamAsync(exam, ct);
+        if (!exam.IsPrivate) await _notifications.NotifyAdminsOfPendingExamAsync(exam, ct);
 
         return exam.ToDetailDto(AuthorView, attemptCount: 0);
     }
@@ -218,6 +220,9 @@ public sealed class ExamService : IExamService
     {
         var exam = await LoadWithContentAsync(id, tracking: true, ct);
         RequireOwnership(exam);
+
+        var isPrivate = request.IsPrivate ?? exam.IsPrivate;
+        if (request.IsPaid) RequireNotPrivate(isPrivate);
 
         if (request.IsPaid && !exam.IsPaid)
         {
@@ -233,8 +238,31 @@ public sealed class ExamService : IExamService
         exam.IsPaid = request.IsPaid;
         exam.Price = request.IsPaid ? request.Price : 0m;
 
+        if (isPrivate && !exam.IsPrivate)
+        {
+            // Kataloqdan çıxarmaq alanlara və hesabla işləyənlərə nəticəni bağlayardı.
+            if (await _db.ExamAttempts.AnyAsync(a => a.ExamId == id, ct)
+                || await _db.OrderItems.AnyAsync(oi => oi.ItemType == CatalogItemType.Exam && oi.ItemId == id, ct))
+            {
+                throw new ConflictException("Bu sınağı kataloqda işləyənlər var, onu yalnız sinif üçün etmək olmaz. Nüsxəsini çıxarın.");
+            }
+
+            exam.IsPrivate = true;
+            exam.Status = ExamStatus.Pending;
+            exam.RejectionReason = null;
+            exam.ApprovedAt = null;
+            await _db.SaveChangesAsync(ct);
+        }
+        else if (!isPrivate && exam.IsPrivate)
+        {
+            // Kataloqa çıxır — indi moderasiyadan keçməlidir.
+            exam.IsPrivate = false;
+            exam.Status = ExamStatus.Pending;
+            await _db.SaveChangesAsync(ct);
+            await _notifications.NotifyAdminsOfPendingExamAsync(exam, ct);
+        }
         // Rədd edilmiş sınaq düzəldilirsə yenidən növbəyə düşür.
-        if (exam.Status == ExamStatus.Rejected)
+        else if (exam.Status == ExamStatus.Rejected)
         {
             exam.Status = ExamStatus.Pending;
             exam.RejectionReason = null;
@@ -280,7 +308,7 @@ public sealed class ExamService : IExamService
         BuildSections(exam, request.Sections);
 
         // Məzmun dəyişdiyi üçün təsdiqlənmiş sınaq yenidən moderasiyadan keçməlidir.
-        var needsModeration = exam.Status != ExamStatus.Pending;
+        var needsModeration = !exam.IsPrivate && exam.Status != ExamStatus.Pending;
         if (needsModeration)
         {
             exam.Status = ExamStatus.Pending;
@@ -302,14 +330,17 @@ public sealed class ExamService : IExamService
         return exam.ToDetailDto(await BuildViewAsync(exam, ct), attemptCount: 0);
     }
 
-    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    public async Task DeleteAsync(Guid id, bool force, CancellationToken ct)
     {
         var exam = await LoadWithContentAsync(id, tracking: true, ct);
         RequireOwnership(exam);
 
         var attemptCount = await CountAttemptsAsync(id, ct);
 
-        if (attemptCount > 0)
+        // Hesabla işləyənin nəticəsi (və sertifikatı) silinmir. Sinif nəticələri müəllimin özününküdür —
+        // xəbərdarlıqdan sonra sınaqla birlikdə silə bilər.
+        var accountAttempts = await _db.ExamAttempts.CountAsync(a => a.ExamId == id, ct);
+        if (accountAttempts > 0 || (attemptCount > 0 && !force))
         {
             throw new ConflictException(
                 $"Bu sınağı {attemptCount} nəfər verib, silinə bilməz. Əvəzinə məlumatlarını redaktə edin.");
@@ -360,12 +391,17 @@ public sealed class ExamService : IExamService
             ?? throw NotFoundException.For("Sınaq", examId);
 
         RequireOwnership(exam);
+        return await UploadImageAsync(image, ct);
+    }
+
+    public async Task<ExamImageDto> UploadImageAsync(ExamImageUpload image, CancellationToken ct)
+    {
         ValidateImage(image);
 
         var storedPath = await _files.SaveAsync(
             image.Content, image.FileName, ct, _storage.ImageRootPath);
 
-        _logger.LogInformation("Sual şəkli yükləndi. ExamId: {ExamId}, Yol: {Path}", examId, storedPath);
+        _logger.LogInformation("Sual şəkli yükləndi. UserId: {UserId}, Yol: {Path}", _currentUser.UserId, storedPath);
 
         return new ExamImageDto(storedPath, _files.GetPublicUrl(storedPath));
     }
@@ -707,8 +743,9 @@ public sealed class ExamService : IExamService
             .ToList();
     }
 
-    private Task<int> CountAttemptsAsync(Guid examId, CancellationToken ct) =>
-        _db.ExamAttempts.CountAsync(a => a.ExamId == examId, ct);
+    private async Task<int> CountAttemptsAsync(Guid examId, CancellationToken ct) =>
+        await _db.ExamAttempts.CountAsync(a => a.ExamId == examId, ct)
+        + await _db.ExamClassAttempts.CountAsync(a => a.Class!.ExamId == examId, ct);
 
     private async Task<Dictionary<Guid, int>> CountAttemptsAsync(
         IReadOnlyCollection<Guid> examIds, CancellationToken ct)
@@ -719,12 +756,26 @@ public sealed class ExamService : IExamService
         }
 
         // Səhifədəki bütün sınaqlar üçün tək sorğu - N+1 olmasın deyə.
-        return await _db.ExamAttempts
+        var counts = await _db.ExamAttempts
             .AsNoTracking()
             .Where(a => examIds.Contains(a.ExamId))
             .GroupBy(a => a.ExamId)
             .Select(g => new { ExamId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.ExamId, x => x.Count, ct);
+
+        var classCounts = await _db.ExamClassAttempts
+            .AsNoTracking()
+            .Where(a => examIds.Contains(a.Class!.ExamId))
+            .GroupBy(a => a.Class!.ExamId)
+            .Select(g => new { ExamId = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        foreach (var row in classCounts)
+        {
+            counts[row.ExamId] = counts.GetValueOrDefault(row.ExamId) + row.Count;
+        }
+
+        return counts;
     }
 
     private async Task<ExamAttemptSummaryDto?> LoadMyAttemptSummaryAsync(Guid examId, CancellationToken ct)

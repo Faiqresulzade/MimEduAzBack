@@ -1,0 +1,467 @@
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using MimeduAz.Application.Common.Exceptions;
+using MimeduAz.Contracts.Exams;
+using MimeduAz.Domain.Entities;
+using MimeduAz.Domain.Enums;
+
+namespace MimeduAz.Application.Services;
+
+/// <summary>Müəllimin nəticələri və sinif kodu ilə (hesabsız) işlənən sınaqlar.</summary>
+public sealed partial class ExamService
+{
+    /// <summary>Oxşar görünən simvollar (0/O, 1/I/L) yoxdur — uşaq lövhədən köçürür.</summary>
+    private const string CodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    private const int CodeLength = 6;
+    private const int MaxClassesPerExam = 50;
+    private const int MaxAttemptsPerClass = 300;
+
+    // ------------------------------------------------------------ Müəllim
+
+    public async Task<ExamContentDto> GetContentAsync(Guid id, CancellationToken ct)
+    {
+        var exam = await LoadWithContentAsync(id, tracking: false, ct);
+        RequireOwnership(exam);
+
+        return new ExamContentDto(
+            exam.Id,
+            exam.Name,
+            exam.Description,
+            exam.Subject,
+            exam.Grade,
+            exam.DurationMinutes,
+            exam.PassPercent,
+            exam.IsPaid,
+            exam.Price,
+            exam.IsPrivate,
+            exam.Status,
+            exam.RejectionReason,
+            await CountAttemptsAsync(id, ct),
+            exam.Sections
+                .OrderBy(s => s.OrderIndex)
+                .Select(s => new ExamContentSectionDto(
+                    s.Subject,
+                    s.Questions
+                        .OrderBy(q => q.OrderIndex)
+                        .Select(q => new ExamContentQuestionDto(
+                            q.QuestionText, q.ImagePath, ImageUrl(q), q.Options, q.CorrectOptionIndex))
+                        .ToList()))
+                .ToList());
+    }
+
+    public async Task<ExamResultsDto> GetResultsAsync(Guid id, CancellationToken ct)
+    {
+        var exam = await LoadWithContentAsync(id, tracking: false, ct);
+        RequireOwnership(exam);
+
+        var questions = Ordered(exam);
+        var classes = await _db.ExamClasses.AsNoTracking()
+            .Where(c => c.ExamId == id).OrderBy(c => c.CreatedAt).ToListAsync(ct);
+        var classNames = classes.ToDictionary(c => c.Id, c => c.Name);
+
+        var guests = await _db.ExamClassAttempts
+            .Where(a => a.Class!.ExamId == id).ToListAsync(ct);
+
+        // Vaxtı bitib, amma göndərilməyib (telefon söndü, internet kəsildi) — saxlanmış cavablarla bağlanır.
+        var closed = guests.Where(IsOverdue).ToList();
+        foreach (var attempt in closed) Grade(attempt, questions, attempt.ExpiresAt);
+        if (closed.Count > 0) await SaveAttemptAsync(ct);
+
+        var rows = guests.Select(a => new ExamResultRowDto(
+            a.Id, a.StudentName, a.ClassId, classNames[a.ClassId], a.Status,
+            a.ScorePercent, a.CorrectCount, questions.Count,
+            a.Status != ExamAttemptStatus.InProgress && a.ScorePercent >= exam.PassPercent,
+            a.StartedAt, a.SubmittedAt, Elapsed(a.StartedAt, a.SubmittedAt),
+            Normalize(a.Answers, questions.Count))).ToList();
+
+        var accounts = await _db.ExamAttempts.AsNoTracking()
+            .Include(a => a.User).Include(a => a.Answers)
+            .Where(a => a.ExamId == id).ToListAsync(ct);
+
+        rows.AddRange(accounts.Select(a =>
+        {
+            var selected = a.Answers.ToDictionary(x => x.QuestionId, x => x.SelectedIndex);
+            var overdue = a.Status == ExamAttemptStatus.InProgress && DateTime.UtcNow > a.ExpiresAt + SubmitGrace;
+            return new ExamResultRowDto(
+                a.Id, a.User?.FullName ?? string.Empty, null, null,
+                overdue ? ExamAttemptStatus.Expired : a.Status,
+                a.ScorePercent, a.CorrectCount, questions.Count, a.Passed,
+                a.StartedAt, a.SubmittedAt, Elapsed(a.StartedAt, a.SubmittedAt),
+                questions.Select(q => selected.GetValueOrDefault(q.Id) ?? -1).ToList());
+        }));
+
+        var counts = guests.GroupBy(a => a.ClassId).ToDictionary(g => g.Key, g => g.Count());
+
+        return new ExamResultsDto(
+            exam.Id, exam.Name, exam.PassPercent, questions.Count,
+            rows.OrderByDescending(r => r.StartedAt).ToList(),
+            exam.Sections.OrderBy(s => s.OrderIndex)
+                .SelectMany(s => s.Questions.OrderBy(q => q.OrderIndex)
+                    .Select(q => new ExamQuestionStatDto(s.Subject, q.QuestionText, ImageUrl(q), q.CorrectOptionIndex)))
+                .ToList(),
+            classes.Select(c => ToClassDto(c, counts.GetValueOrDefault(c.Id))).ToList());
+    }
+
+    public async Task<IReadOnlyList<ExamClassDto>> GetClassesAsync(Guid examId, CancellationToken ct)
+    {
+        await RequireExamOwnershipAsync(examId, ct);
+
+        var rows = await _db.ExamClasses.AsNoTracking()
+            .Where(c => c.ExamId == examId).OrderBy(c => c.CreatedAt)
+            .Select(c => new { Class = c, Count = c.Attempts.Count })
+            .ToListAsync(ct);
+        return rows.Select(r => ToClassDto(r.Class, r.Count)).ToList();
+    }
+
+    public async Task<ExamClassDto> CreateClassAsync(Guid examId, SaveExamClassRequest request, CancellationToken ct)
+    {
+        var exam = await RequireExamOwnershipAsync(examId, ct);
+
+        if (exam.Status == ExamStatus.Rejected)
+        {
+            throw new BadRequestException("Rədd edilmiş sınağı sinfə vermək olmaz. Əvvəlcə düzəldin.");
+        }
+
+        if (await _db.ExamClasses.CountAsync(c => c.ExamId == examId, ct) >= MaxClassesPerExam)
+        {
+            throw new BadRequestException($"Bir sınaq üçün ən çoxu {MaxClassesPerExam} sinif yaratmaq olar.");
+        }
+
+        var entity = new ExamClass
+        {
+            ExamId = examId,
+            Name = CleanName(request.Name, "Sinfin adını yazın, məsələn: 7b."),
+            Code = await NewCodeAsync(ct),
+            IsOpen = true,
+            ShowAnswers = request.ShowAnswers
+        };
+        _db.ExamClasses.Add(entity);
+        await _db.SaveChangesAsync(ct);
+
+        return ToClassDto(entity, 0);
+    }
+
+    public async Task<ExamClassDto> UpdateClassAsync(Guid classId, SaveExamClassRequest request, CancellationToken ct)
+    {
+        var entity = await LoadClassAsync(classId, ct);
+        entity.Name = CleanName(request.Name, "Sinfin adını yazın, məsələn: 7b.");
+        entity.IsOpen = request.IsOpen;
+        entity.ShowAnswers = request.ShowAnswers;
+        await _db.SaveChangesAsync(ct);
+
+        return ToClassDto(entity, await _db.ExamClassAttempts.CountAsync(a => a.ClassId == classId, ct));
+    }
+
+    public async Task DeleteClassAsync(Guid classId, CancellationToken ct)
+    {
+        _db.ExamClasses.Remove(await LoadClassAsync(classId, ct));
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<ExamResultDto> GetClassAttemptResultAsync(Guid attemptId, CancellationToken ct)
+    {
+        var (attempt, exam) = await LoadOwnedAttemptAsync(attemptId, ct);
+
+        if (attempt.Status == ExamAttemptStatus.InProgress)
+        {
+            throw new BadRequestException("Şagird sınağı hələ bitirməyib.");
+        }
+
+        return BuildClassResult(exam, attempt);
+    }
+
+    public async Task DeleteClassAttemptAsync(Guid attemptId, CancellationToken ct)
+    {
+        var (attempt, _) = await LoadOwnedAttemptAsync(attemptId, ct);
+        _db.ExamClassAttempts.Remove(attempt);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    // ------------------------------------------------------------ Şagird (hesabsız)
+
+    public async Task<ClassExamDto> GetClassExamAsync(string code, CancellationToken ct)
+    {
+        var (entity, exam) = await LoadByCodeAsync(code, ct);
+
+        return new ClassExamDto(
+            entity.Code, exam.Name, exam.Subject, entity.Name, exam.Author?.FullName ?? string.Empty,
+            exam.Sections.Sum(s => s.Questions.Count), exam.DurationMinutes,
+            entity.IsOpen && exam.Status != ExamStatus.Rejected);
+    }
+
+    public async Task<ClassAttemptDto> StartClassExamAsync(string code, StartClassExamRequest request, CancellationToken ct)
+    {
+        var (entity, exam) = await LoadByCodeAsync(code, ct);
+
+        if (!entity.IsOpen || exam.Status == ExamStatus.Rejected)
+        {
+            throw new ConflictException("Müəllim bu sınağı bağlayıb.");
+        }
+
+        var name = CleanName(request.Name, "Adını və soyadını yaz.");
+        var key = NameKey(name);
+
+        if (await _db.ExamClassAttempts.AnyAsync(a => a.ClassId == entity.Id && a.NameKey == key, ct))
+        {
+            throw NameTaken();
+        }
+
+        if (await _db.ExamClassAttempts.CountAsync(a => a.ClassId == entity.Id, ct) >= MaxAttemptsPerClass)
+        {
+            throw new ConflictException("Bu sinifdə yer qalmayıb. Müəlliminə de.");
+        }
+
+        var now = DateTime.UtcNow;
+        var count = exam.Sections.Sum(s => s.Questions.Count);
+        var attempt = new ExamClassAttempt
+        {
+            ClassId = entity.Id,
+            StudentName = name,
+            NameKey = key,
+            StartedAt = now,
+            ExpiresAt = now.AddMinutes(exam.DurationMinutes),
+            QuestionCount = count,
+            Answers = Enumerable.Repeat(-1, count).ToArray()
+        };
+        _db.ExamClassAttempts.Add(attempt);
+
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Eyni ad eyni anda iki cihazdan.
+            throw NameTaken();
+        }
+
+        attempt.Class = entity;
+        return ToAttemptDto(attempt, exam);
+    }
+
+    public async Task<ClassAttemptDto> GetClassAttemptAsync(Guid token, CancellationToken ct)
+    {
+        var (attempt, exam) = await LoadByTokenAsync(token, ct);
+
+        if (IsOverdue(attempt))
+        {
+            Grade(attempt, Ordered(exam), attempt.ExpiresAt);
+            await SaveAttemptAsync(ct);
+        }
+
+        return ToAttemptDto(attempt, exam);
+    }
+
+    public async Task SaveClassAnswersAsync(Guid token, SubmitExamRequest request, CancellationToken ct)
+    {
+        var (attempt, exam) = await LoadByTokenAsync(token, ct);
+        if (attempt.Status != ExamAttemptStatus.InProgress || IsOverdue(attempt)) return;
+
+        attempt.Answers = Collect(request, Ordered(exam));
+        await SaveAttemptAsync(ct);
+    }
+
+    public async Task<ClassAttemptDto> SubmitClassAttemptAsync(Guid token, SubmitExamRequest request, CancellationToken ct)
+    {
+        var (attempt, exam) = await LoadByTokenAsync(token, ct);
+
+        // Təkrar göndəriş (internet kəsilib, düymə iki dəfə basılıb) xəta deyil — nəticə eynidir.
+        if (attempt.Status == ExamAttemptStatus.InProgress)
+        {
+            var questions = Ordered(exam);
+            var overdue = IsOverdue(attempt);
+
+            // Vaxt keçibsə yeni cavab qəbul olunmur, vaxtında saxlanmış cavablar qiymətləndirilir.
+            if (!overdue) attempt.Answers = Collect(request, questions);
+            Grade(attempt, questions, overdue ? attempt.ExpiresAt : DateTime.UtcNow);
+            if (!await SaveAttemptAsync(ct)) (attempt, exam) = await LoadByTokenAsync(token, ct);
+        }
+
+        return ToAttemptDto(attempt, exam);
+    }
+
+    // ------------------------------------------------------------ Köməkçilər
+
+    /// <summary>
+    /// Status paralellik nişanıdır: gecikmiş aralıq saxlama və ya ikinci göndəriş artıq təhvil
+    /// verilmiş cəhdin üstünə yazmır. false — başqa sorğu qabaqlayıb, onun nəticəsi qalır.
+    /// </summary>
+    private async Task<bool> SaveAttemptAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            foreach (var entry in ex.Entries) await entry.ReloadAsync(ct);
+            return false;
+        }
+    }
+
+    private static void RequireNotPrivate(bool isPrivate)
+    {
+        if (isPrivate)
+        {
+            throw new ValidationFailedException("isPaid", "Yalnız sinif üçün olan sınaq ödənişli ola bilməz.");
+        }
+    }
+
+    private static bool IsOverdue(ExamClassAttempt a) =>
+        a.Status == ExamAttemptStatus.InProgress && DateTime.UtcNow > a.ExpiresAt + SubmitGrace;
+
+    private static List<ExamQuestion> Ordered(Exam exam) =>
+        exam.Sections.OrderBy(s => s.OrderIndex).SelectMany(s => s.Questions.OrderBy(q => q.OrderIndex)).ToList();
+
+    private static int[] Normalize(int[] answers, int count) =>
+        Enumerable.Range(0, count).Select(i => i < answers.Length ? answers[i] : -1).ToArray();
+
+    private static int[] Collect(SubmitExamRequest request, List<ExamQuestion> questions)
+    {
+        var selected = request.Answers.GroupBy(a => a.QuestionId).ToDictionary(g => g.Key, g => g.Last().SelectedIndex);
+        return questions
+            .Select(q => selected.GetValueOrDefault(q.Id) is { } index && index >= 0 && index < q.Options.Count ? index : -1)
+            .ToArray();
+    }
+
+    private static void Grade(ExamClassAttempt attempt, List<ExamQuestion> questions, DateTime submittedAt)
+    {
+        var answers = Normalize(attempt.Answers, questions.Count);
+        attempt.CorrectCount = questions.Where((q, i) => answers[i] == q.CorrectOptionIndex).Count();
+        attempt.QuestionCount = questions.Count;
+        attempt.ScorePercent = questions.Count == 0
+            ? 0
+            : (int)Math.Round(attempt.CorrectCount * 100d / questions.Count, MidpointRounding.AwayFromZero);
+        attempt.Status = ExamAttemptStatus.Submitted;
+        attempt.SubmittedAt = submittedAt;
+    }
+
+    private static int Elapsed(DateTime start, DateTime? end) =>
+        end is null ? 0 : (int)Math.Max(0, (end.Value - start).TotalSeconds);
+
+    private string? ImageUrl(ExamQuestion q) => q.ImagePath is null ? null : _files.GetPublicUrl(q.ImagePath);
+
+    private static ExamClassDto ToClassDto(ExamClass c, int attempts) =>
+        new(c.Id, c.ExamId, c.Name, c.Code, c.IsOpen, c.ShowAnswers, attempts, c.CreatedAt);
+
+    private static ConflictException NameTaken() =>
+        new("Bu adla sınağa artıq başlanıb. Adaşınsa, adının yanına atanın adını da yaz. Səhv varsa, müəlliminə de.");
+
+    private static string CleanName(string? raw, string message)
+    {
+        var name = Regex.Replace(raw ?? string.Empty, @"\s+", " ").Trim();
+        if (name.Length < 1) throw new ValidationFailedException("name", message);
+        if (name.Length > 60) throw new ValidationFailedException("name", "Ad 60 hərfdən uzun olmasın.");
+        return name;
+    }
+
+    private static string NameKey(string name)
+    {
+        var key = name.Replace('İ', 'i').Replace('I', 'ı').ToLowerInvariant();
+        return key.Length > 60 ? key[..60] : key;
+    }
+
+    private async Task<string> NewCodeAsync(CancellationToken ct)
+    {
+        while (true)
+        {
+            var code = RandomNumberGenerator.GetString(CodeAlphabet, CodeLength);
+            if (!await _db.ExamClasses.AnyAsync(c => c.Code == code, ct)) return code;
+        }
+    }
+
+    private async Task<Exam> RequireExamOwnershipAsync(Guid examId, CancellationToken ct)
+    {
+        var exam = await _db.Exams.AsNoTracking().FirstOrDefaultAsync(e => e.Id == examId, ct)
+                   ?? throw NotFoundException.For("Sınaq", examId);
+        RequireOwnership(exam);
+        return exam;
+    }
+
+    private async Task<ExamClass> LoadClassAsync(Guid classId, CancellationToken ct)
+    {
+        var entity = await _db.ExamClasses.Include(c => c.Exam).FirstOrDefaultAsync(c => c.Id == classId, ct)
+                     ?? throw NotFoundException.For("Sinif", classId);
+        RequireOwnership(entity.Exam!);
+        return entity;
+    }
+
+    private async Task<(ExamClassAttempt, Exam)> LoadOwnedAttemptAsync(Guid attemptId, CancellationToken ct)
+    {
+        var attempt = await _db.ExamClassAttempts.Include(a => a.Class).FirstOrDefaultAsync(a => a.Id == attemptId, ct)
+                      ?? throw NotFoundException.For("Sınaq cəhdi", attemptId);
+        var exam = await LoadWithContentAsync(attempt.Class!.ExamId, tracking: false, ct);
+        RequireOwnership(exam);
+        return (attempt, exam);
+    }
+
+    private async Task<(ExamClass, Exam)> LoadByCodeAsync(string code, CancellationToken ct)
+    {
+        var clean = (code ?? string.Empty).Trim().ToUpperInvariant();
+        var entity = await _db.ExamClasses.AsNoTracking().FirstOrDefaultAsync(c => c.Code == clean, ct)
+                     ?? throw new NotFoundException("Belə sinif kodu yoxdur. Kodu müəlliminlə yoxla.");
+        return (entity, await LoadWithContentAsync(entity.ExamId, tracking: false, ct));
+    }
+
+    private async Task<(ExamClassAttempt, Exam)> LoadByTokenAsync(Guid token, CancellationToken ct)
+    {
+        var attempt = await _db.ExamClassAttempts.Include(a => a.Class).FirstOrDefaultAsync(a => a.Token == token, ct)
+                      ?? throw new NotFoundException("Bu sınaq cəhdi tapılmadı.");
+        return (attempt, await LoadWithContentAsync(attempt.Class!.ExamId, tracking: false, ct));
+    }
+
+    private ClassAttemptDto ToAttemptDto(ExamClassAttempt attempt, Exam exam)
+    {
+        var entity = attempt.Class!;
+        var running = attempt.Status == ExamAttemptStatus.InProgress;
+        var questions = Ordered(exam);
+        var answers = Normalize(attempt.Answers, questions.Count);
+
+        return new ClassAttemptDto(
+            attempt.Token,
+            attempt.StudentName,
+            entity.Name,
+            running ? BuildRun(exam, AsExamAttempt(exam, attempt)) : null,
+            running
+                ? questions.Select((q, i) => (q.Id, Index: answers[i])).Where(x => x.Index >= 0)
+                    .ToDictionary(x => x.Id, x => x.Index)
+                : new Dictionary<Guid, int>(),
+            running
+                ? null
+                : new ClassFinishDto(
+                    attempt.ScorePercent, attempt.CorrectCount, attempt.QuestionCount,
+                    entity.ShowAnswers ? BuildClassResult(exam, attempt) : null));
+    }
+
+    private ExamResultDto BuildClassResult(Exam exam, ExamClassAttempt attempt) =>
+        BuildResult(exam, AsExamAttempt(exam, attempt), certificateCode: null);
+
+    /// <summary>Hesabla işləyənlə eyni ekran qurulsun deyə (bazaya yazılmır).</summary>
+    private static ExamAttempt AsExamAttempt(Exam exam, ExamClassAttempt a)
+    {
+        var questions = Ordered(exam);
+        var answers = Normalize(a.Answers, questions.Count);
+        return new ExamAttempt
+        {
+            Id = a.Id,
+            ExamId = exam.Id,
+            StartedAt = a.StartedAt,
+            ExpiresAt = a.ExpiresAt,
+            SubmittedAt = a.SubmittedAt,
+            Status = a.Status,
+            ScorePercent = a.ScorePercent,
+            CorrectCount = a.CorrectCount,
+            QuestionCount = a.QuestionCount,
+            Passed = a.Status != ExamAttemptStatus.InProgress && a.ScorePercent >= exam.PassPercent,
+            Answers = questions.Select((q, i) => new ExamAnswer
+            {
+                QuestionId = q.Id,
+                SelectedIndex = answers[i] < 0 ? null : answers[i],
+                IsCorrect = answers[i] == q.CorrectOptionIndex
+            }).ToList()
+        };
+    }
+}
