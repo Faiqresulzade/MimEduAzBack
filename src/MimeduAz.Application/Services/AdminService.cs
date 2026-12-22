@@ -278,7 +278,7 @@ public sealed class AdminService : IAdminService
             .Where(oi => oi.Order!.Status == OrderStatus.Paid)
             .ToListAsync(ct);
 
-        var orderCount = await _db.Orders.CountAsync(o => o.Status == OrderStatus.Paid, ct);
+        var orderCount = await _db.Orders.CountAsync(o => o.Status == OrderStatus.Paid && o.TotalAmount > 0, ct);
 
         return new SalesSummaryDto(
             paidItems.Sum(i => i.Price),
@@ -296,6 +296,7 @@ public sealed class AdminService : IAdminService
         var orders = await _db.Orders
             .AsNoTracking()
             .Include(o => o.Items)
+            .Where(o => o.PaymentResult == null || o.PaymentResult != Domain.Entities.Order.DemoMarker)
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync(ct);
 
@@ -444,7 +445,7 @@ public sealed class AdminService : IAdminService
             paid?.Gmv ?? 0m,
             paid?.Commission ?? 0m,
             paid?.Payout ?? 0m,
-            await _db.Orders.CountAsync(o => o.Status == OrderStatus.Paid, ct),
+            await _db.Orders.CountAsync(o => o.Status == OrderStatus.Paid && o.TotalAmount > 0, ct),
             await _db.Orders.CountAsync(o => o.Status == OrderStatus.Pending, ct),
             paid?.SoldResources ?? 0,
             paid?.ResourceRevenue ?? 0m);

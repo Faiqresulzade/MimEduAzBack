@@ -343,4 +343,7 @@ Sayt:
 - **Şifrənin bərpası** (22.12, migration yoxdur): `/sifre-unutdum` → `POST /auth/forgot-password`; `Email__*` qurulubsa 1 saatlıq link gedir, qurulmayıbsa WhatsApp/e-poçt ilə dəstəyə yönləndirir. Admin → İstifadəçilər → «Şifrə linki» (`POST /admin/users/{id}/password-reset`, 24 saat, admin hesabı üçün yox). Link `/sifre-berpa#KOD`; kod SecurityStamp + şifrə hash-i ilə HMAC imzalıdır, ona görə birdəfəlikdir. `Jwt__SecretKey` dəyişsə açıq linklər etibarsız olur.
 - Canlıda `GoogleAuth__ClientId` boşdur (22.12-də yoxlanıb): Google ilə giriş düyməsi görünmür.
 
+- **Sınaq sifarişini silmək** (22.12, migration yoxdur): prod-dakı köhnə demo sifarişləri istifadəçi özü silir — Satış və komissiya → «Sil» (`DELETE /admin/orders/{id}/demo`, yalnız `Order.IsDemo`: Paid, məbləğ > 0, PaymentNumber/Rrn/IntRef boş). Bazada `Cancelled` + `Order.DemoMarker` kimi qalır, admin siyahısında gizlidir. «Ödənişli sifariş» yalnız məbləği 0-dan çox olanları sayır.
+- **Vergi hesabı hələ yoxdur**: müəllif payı vergidən əvvəl göstərilir; dərəcələri istifadəçinin vergi məsləhətçisi təsdiqləyəndən sonra əlavə olunacaq.
+
 **Sonraya saxlanılıb** (istifadəçi sayt işləri bitəndə xatırlatmağı istəyib): köməkçi (Əsrə xanım) üçün yalnız qovluqları və üzvləri görən ayrıca giriş.

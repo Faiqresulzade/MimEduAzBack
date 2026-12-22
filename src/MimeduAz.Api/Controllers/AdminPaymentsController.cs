@@ -47,4 +47,14 @@ public sealed class AdminPaymentsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status502BadGateway)]
     public async Task<ActionResult<OrderDto>> Refund(Guid id, CancellationToken ct) =>
         Ok(await _payments.RefundAsync(id, ct));
+
+    /// <summary>Bankdan keçməyən sınaq sifarişini siyahıdan və satış hesabından çıxarır. Real ödənişdə 409.</summary>
+    [HttpDelete("orders/{id:guid}/demo")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RemoveDemo(Guid id, CancellationToken ct)
+    {
+        await _payments.RemoveDemoAsync(id, ct);
+        return NoContent();
+    }
 }

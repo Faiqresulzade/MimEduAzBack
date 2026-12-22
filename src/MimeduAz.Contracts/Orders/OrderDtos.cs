@@ -22,7 +22,9 @@ public sealed record OrderDto(
     string? CardMask = null,
     string? Rrn = null,
     string? ApprovalCode = null,
-    string? PaymentResult = null);
+    string? PaymentResult = null,
+    /// <summary>Bankdan keçməyən sınaq sifarişi — admin silə bilər.</summary>
+    bool IsDemo = false);
 
 /// <summary>
 /// Checkout. Kart məlumatları QƏBUL EDİLMİR — ödəniş AzeriCard-ın səhifəsində aparılır.

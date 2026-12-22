@@ -9,6 +9,12 @@ namespace MimeduAz.Domain.Entities;
 /// </summary>
 public class Order
 {
+    /// <summary>
+    /// Adminin sildiyi sınaq sifarişinin <see cref="PaymentResult"/> nişanı: bazada Cancelled kimi qalır,
+    /// admin siyahısında göstərilmir.
+    /// </summary>
+    public const string DemoMarker = "Sınaq sifarişi (real ödəniş olmayıb)";
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     /// <summary>İnsan-oxunaqlı unikal kod, məs. "MIM-7113".</summary>
@@ -48,6 +54,13 @@ public class Order
     /// <summary>Alıcının ödənişdən əvvəl şərtlərlə razılaşdığı an və şərtlərin versiyası.</summary>
     public DateTime? TermsAcceptedAt { get; set; }
     public string? TermsVersion { get; set; }
+
+    /// <summary>
+    /// Bankdan keçməyən "ödənilmiş" sifariş (köhnə demo checkout). Bankdan keçəndə həmişə PaymentNumber var,
+    /// pulsuz sifarişin məbləği isə 0-dır.
+    /// </summary>
+    public bool IsDemo =>
+        Status == OrderStatus.Paid && TotalAmount > 0 && PaymentNumber is null && Rrn is null && IntRef is null;
 
     public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
 }

@@ -22,7 +22,8 @@ public static class MiscMappings
         o.CardMask,
         o.Rrn,
         o.ApprovalCode,
-        o.PaymentResult);
+        o.PaymentResult,
+        o.IsDemo);
 
     public static CertificateDto ToDto(this Certificate c) => new(
         c.Id,

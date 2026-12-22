@@ -379,6 +379,7 @@ Bütün endpoint-lər `/api/v1/` prefiksi ilə.
 | POST | `/auth/reset-password` | Publik |
 | POST | `/admin/users/{id}/password-reset` | Admin |
 | PUT | `/admin/ai-usage/limits` | Admin |
+| DELETE | `/admin/orders/{id}/demo` | Admin |
 | POST | `/auth/become-author` | Authorize |
 
 ### Resurslar

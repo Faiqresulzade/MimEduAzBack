@@ -28,6 +28,9 @@ public interface IPaymentService
 
     /// <summary>Admin: ödənişi geri qaytarır (TRTYPE=22) və girişi bağlayır.</summary>
     Task<OrderDto> RefundAsync(Guid orderId, CancellationToken ct);
+
+    /// <summary>Admin: bankdan keçməyən sınaq sifarişini satış hesabından çıxarır. Real ödənişə tətbiq olunmur.</summary>
+    Task RemoveDemoAsync(Guid orderId, CancellationToken ct);
 }
 
 /// <summary>
@@ -223,6 +226,23 @@ public sealed class PaymentService : IPaymentService
                 _logger.LogError(ex, "Pending sifariş yoxlanmadı: {Code}", order.Code);
             }
         }
+    }
+
+    public async Task RemoveDemoAsync(Guid orderId, CancellationToken ct)
+    {
+        var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == orderId, ct)
+                    ?? throw NotFoundException.For("Sifariş", orderId);
+
+        if (!order.IsDemo)
+        {
+            throw new ConflictException("Yalnız bankdan keçməyən sınaq sifarişi silinə bilər.");
+        }
+
+        // Fiziki silinmir: iz qalır və lazım olsa bərpa etmək olur. Təlim qeydiyyatına toxunulmur.
+        order.Status = OrderStatus.Cancelled;
+        order.PaymentResult = Order.DemoMarker;
+        await _db.SaveChangesAsync(ct);
+        _logger.LogInformation("Sınaq sifarişi silindi: {Code}", order.Code);
     }
 
     public async Task<OrderDto> RefundAsync(Guid orderId, CancellationToken ct)
