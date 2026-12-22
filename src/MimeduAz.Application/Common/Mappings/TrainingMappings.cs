@@ -22,7 +22,8 @@ public static class TrainingMappings
         t.IsArchived,
         t.StartDate,
         t.EndDate,
-        examId);
+        examId,
+        t.PosterOutdated);
 
     public static TrainingDetailDto ToDetailDto(
         this Training t, int seatsTaken, int lessonCount, bool isEnrolled, Guid? examId = null) => new(
@@ -47,7 +48,8 @@ public static class TrainingMappings
         t.IsArchived,
         t.StartDate,
         t.EndDate,
-        examId);
+        examId,
+        t.PosterOutdated);
 
     private static string? PosterUrl(Training t) =>
         string.IsNullOrWhiteSpace(t.PosterPath) ? null : "/" + t.PosterPath.TrimStart('/');

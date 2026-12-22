@@ -1768,6 +1768,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool>("PosterOutdated")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PosterPath")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");

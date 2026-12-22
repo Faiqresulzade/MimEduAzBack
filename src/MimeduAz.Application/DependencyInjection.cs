@@ -42,6 +42,7 @@ public static class DependencyInjection
         services.AddScoped<IPasswordResetService, PasswordResetService>();
         services.AddScoped<IResourceService, ResourceService>();
         services.AddScoped<ITrainingService, TrainingService>();
+        services.AddScoped<ITrainingReminderService, TrainingReminderService>();
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<IQuizService, QuizService>();

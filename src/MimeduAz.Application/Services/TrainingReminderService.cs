@@ -1,0 +1,74 @@
+using Microsoft.EntityFrameworkCore;
+using MimeduAz.Application.Common.Interfaces;
+using MimeduAz.Domain.Constants;
+using MimeduAz.Domain.Enums;
+
+namespace MimeduAz.Application.Services;
+
+public interface ITrainingReminderService
+{
+    /// <summary>Vaxtı bitmiş təlim və köhnə tarixli poster barədə adminə bildiriş yazır.</summary>
+    Task RemindAdminsAsync(CancellationToken ct);
+}
+
+/// <summary>İş görülənə qədər hər 3 gündən bir təkrar xatırladır. Ayrıca sütun yoxdur: son bildirişin tarixinə baxılır.</summary>
+public sealed class TrainingReminderService : ITrainingReminderService
+{
+    public const string Link = "/admin/telimler";
+
+    private static readonly TimeSpan RepeatAfter = TimeSpan.FromDays(3);
+
+    private readonly IApplicationDbContext _db;
+    private readonly INotificationService _notifications;
+
+    public TrainingReminderService(IApplicationDbContext db, INotificationService notifications)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
+
+    public async Task RemindAdminsAsync(CancellationToken ct)
+    {
+        // Bakı vaxtı ilə bu gün: son günü dünən və ya əvvəl olan təlim bitib.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(4));
+        var trainings = await _db.Trainings
+            .AsNoTracking()
+            .Where(t => !t.IsArchived
+                && (t.PosterOutdated || (t.Format != TrainingFormat.Video && (t.EndDate ?? t.StartDate) < today)))
+            .Select(t => new { t.Name, t.PosterOutdated, Ended = t.Format != TrainingFormat.Video && (t.EndDate ?? t.StartDate) < today })
+            .ToListAsync(ct);
+
+        foreach (var training in trainings)
+        {
+            // Əvvəl təlimin taleyi həll olunur, poster ondan asılıdır.
+            if (training.Ended)
+            {
+                await RemindAsync(
+                    $"Vaxtı bitib: {training.Name}",
+                    "Təlim keçirilib, amma hələ satışdadır və posterdə köhnə tarix görünür. «Keçirilib» basıb seçin: "
+                    + "təkrar olunacaqsa arxivə, olunmayacaqsa videoyazı kimi qalsın.",
+                    ct);
+            }
+            else
+            {
+                await RemindAsync(
+                    $"Posteri dəyişin: {training.Name}",
+                    "Posterdə köhnə tarix qalıb. «Posteri düzəlt» basıb tarixin üstünə yeni yazı qoyun və ya yeni poster yükləyin.",
+                    ct);
+            }
+        }
+    }
+
+    private async Task RemindAsync(string title, string body, CancellationToken ct)
+    {
+        if (title.Length > 200) title = title[..200];
+        var since = DateTime.UtcNow - RepeatAfter;
+        if (await _db.UserNotifications.AnyAsync(
+                n => n.Kind == NotificationKinds.Admin && n.Title == title && n.CreatedAt > since, ct))
+        {
+            return;
+        }
+
+        await _notifications.NotifyAdminsAsync(title, body, Link, ct);
+    }
+}

@@ -43,6 +43,9 @@ public interface ITrainingService
     /// <summary>Posteri silir. Yalnız Admin.</summary>
     Task<TrainingDetailDto> RemovePosterAsync(Guid id, CancellationToken ct);
 
+    /// <summary>Admin baxıb: posterdə köhnə tarix yoxdur, xatırlatma sönsün.</summary>
+    Task<TrainingDetailDto> KeepPosterAsync(Guid id, CancellationToken ct);
+
     Task<IReadOnlyList<MyTrainingDto>> GetMineAsync(CancellationToken ct);
 
     /// <summary>

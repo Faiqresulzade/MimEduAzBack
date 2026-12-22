@@ -28,7 +28,9 @@ public sealed record TrainingDto(
     DateOnly? StartDate = null,
     DateOnly? EndDate = null,
     /// <summary>Yekun imtahanı varsa onun id-si — sertifikat imtahandan keçənə verilir.</summary>
-    Guid? ExamId = null);
+    Guid? ExamId = null,
+    /// <summary>Posterdə köhnə tarix qalıb — admin dəyişməlidir.</summary>
+    bool PosterOutdated = false);
 
 public sealed record TrainingDetailDto(
     Guid Id,
@@ -52,7 +54,8 @@ public sealed record TrainingDetailDto(
     DateOnly? StartDate = null,
     DateOnly? EndDate = null,
     /// <summary>Yekun imtahanı varsa onun id-si — sertifikat imtahandan keçənə verilir.</summary>
-    Guid? ExamId = null);
+    Guid? ExamId = null,
+    bool PosterOutdated = false);
 
 /// <summary>
 /// Təlimin bir dərsi. <see cref="VideoUrl"/> yalnız təlimə yazılmış istifadəçiyə

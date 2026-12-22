@@ -62,6 +62,7 @@ public sealed class TrainingService : ITrainingService
                 ? await _files.SaveAsync(poster.Content, poster.FileName, ct, PosterFolder)
                 : await _files.SaveAsync(compressed, Path.GetFileNameWithoutExtension(poster.FileName) + ".webp", ct, PosterFolder);
         }
+        training.PosterOutdated = false;
         await _db.SaveChangesAsync(ct);
 
         await DeleteFileQuietlyAsync(oldPath, ct);
@@ -79,9 +80,22 @@ public sealed class TrainingService : ITrainingService
 
         var oldPath = training.PosterPath;
         training.PosterPath = null;
+        training.PosterOutdated = false;
         await _db.SaveChangesAsync(ct);
 
         await DeleteFileQuietlyAsync(oldPath, ct);
+        return await ToDetailAsync(training, ct);
+    }
+
+    public async Task<TrainingDetailDto> KeepPosterAsync(Guid id, CancellationToken ct)
+    {
+        var training = await _db.Trainings
+            .Include(t => t.SyllabusItems)
+            .FirstOrDefaultAsync(t => t.Id == id, ct)
+            ?? throw NotFoundException.For("Təlim", id);
+
+        training.PosterOutdated = false;
+        await _db.SaveChangesAsync(ct);
         return await ToDetailAsync(training, ct);
     }
 
@@ -326,6 +340,8 @@ public sealed class TrainingService : ITrainingService
             .FirstOrDefaultAsync(t => t.Id == id, ct)
             ?? throw NotFoundException.For("Təlim", id);
 
+        // Qaytarılan təlimin posterində keçən dəfənin tarixi qalıb.
+        if (training.IsArchived && !archived && training.PosterPath is not null) training.PosterOutdated = true;
         training.IsArchived = archived;
 
         if (archived)
@@ -354,6 +370,11 @@ public sealed class TrainingService : ITrainingService
             ?? throw NotFoundException.For("Təlim", id);
 
         // Tarix qalır: kataloqda «keçirilib» yazılır, videoyazı yenə də alınır.
+        if (training.PosterPath is not null && (training.IsArchived || training.Format != TrainingFormat.Video))
+        {
+            training.PosterOutdated = true;
+        }
+
         training.IsArchived = false;
         training.Format = TrainingFormat.Video;
         training.SeatLimit = null;

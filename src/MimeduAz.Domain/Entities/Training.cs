@@ -22,6 +22,12 @@ public class Training
     /// <summary>Təlimin posteri (saxlama yolu). İstəyə bağlıdır.</summary>
     public string? PosterPath { get; set; }
 
+    /// <summary>
+    /// Posterdə köhnə tarix qalıb: təlim videoyazıya çevrilib və ya arxivdən qaytarılıb, poster isə dəyişməyib.
+    /// Poster dəyişəndə, silinəndə və ya admin «Poster düzgündür» deyəndə sönür.
+    /// </summary>
+    public bool PosterOutdated { get; set; }
+
     /// <summary>Təlimin keçiriləcəyi günlər (istəyə bağlı). Bir günlük təlimdə EndDate boş ola bilər.</summary>
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }

@@ -220,6 +220,14 @@ public sealed class TrainingsController : ControllerBase
         return Ok(await _trainings.SetPosterAsync(id, new TrainingPosterUpload(stream, file.FileName, file.Length), ct));
     }
 
+    /// <summary>«Poster düzgündür»: köhnə tarix xatırlatmasını söndürür. Yalnız Admin.</summary>
+    [HttpPost("{id:guid}/poster/keep")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(typeof(TrainingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TrainingDetailDto>> KeepPoster(Guid id, CancellationToken ct) =>
+        Ok(await _trainings.KeepPosterAsync(id, ct));
+
     /// <summary>Təlimin posterini silir. Yalnız Admin.</summary>
     [HttpDelete("{id:guid}/poster")]
     [Authorize(Roles = AppRoles.Admin)]
