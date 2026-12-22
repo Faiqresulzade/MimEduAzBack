@@ -284,6 +284,20 @@ public sealed class CertificateService : ICertificateService
         return certificate.ToDto();
     }
 
+    public async Task<CertificateDto> IssueForTrainingExamAsync(Guid trainingId, Guid userId, CancellationToken ct)
+    {
+        var enrollment = await _db.Enrollments
+            .FirstOrDefaultAsync(e => e.TrainingId == trainingId && e.UserId == userId, ct)
+            ?? throw new ForbiddenException("Bu təlimə yazılmamısınız.");
+
+        enrollment.Status = EnrollmentStatus.Completed;
+        enrollment.ProgressPercent = 100;
+        enrollment.CompletedAt ??= DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+
+        return await IssueForTrainingCompletionAsync(enrollment.Id, ct);
+    }
+
     public async Task<CertificateDocument> RenderAsync(
         string code, CertificateDocumentFormat format, CancellationToken ct)
     {

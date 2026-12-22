@@ -5,7 +5,7 @@ namespace MimeduAz.Application.Common.Mappings;
 
 public static class TrainingMappings
 {
-    public static TrainingDto ToDto(this Training t, int seatsTaken, int lessonCount) => new(
+    public static TrainingDto ToDto(this Training t, int seatsTaken, int lessonCount, Guid? examId = null) => new(
         t.Id,
         t.Name,
         t.Format,
@@ -21,10 +21,11 @@ public static class TrainingMappings
         PosterUrl(t),
         t.IsArchived,
         t.StartDate,
-        t.EndDate);
+        t.EndDate,
+        examId);
 
     public static TrainingDetailDto ToDetailDto(
-        this Training t, int seatsTaken, int lessonCount, bool isEnrolled) => new(
+        this Training t, int seatsTaken, int lessonCount, bool isEnrolled, Guid? examId = null) => new(
         t.Id,
         t.Name,
         t.Format,
@@ -45,7 +46,8 @@ public static class TrainingMappings
         PosterUrl(t),
         t.IsArchived,
         t.StartDate,
-        t.EndDate);
+        t.EndDate,
+        examId);
 
     private static string? PosterUrl(Training t) =>
         string.IsNullOrWhiteSpace(t.PosterPath) ? null : "/" + t.PosterPath.TrimStart('/');

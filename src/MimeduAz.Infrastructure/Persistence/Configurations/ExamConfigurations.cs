@@ -34,6 +34,13 @@ public sealed class ExamConfiguration : IEntityTypeConfiguration<Exam>
             .HasForeignKey(a => a.ExamId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // Bir təlimin bir imtahanı. Qeydiyyatı olan təlim onsuz da silinmir, ona görə kaskad nəticə itirmir.
+        builder.HasOne(e => e.Training)
+            .WithMany()
+            .HasForeignKey(e => e.TrainingId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(e => e.TrainingId).IsUnique();
+
         builder.HasIndex(e => new { e.Status, e.Subject });
     }
 }

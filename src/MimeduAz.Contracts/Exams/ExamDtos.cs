@@ -26,7 +26,9 @@ public sealed record ExamDto(
     DateTime? ApprovedAt,
     /// <summary>Yalnız müəllimin sinfi üçün — kataloqda yoxdur.</summary>
     bool IsPrivate = false,
-    string? RejectionReason = null);
+    string? RejectionReason = null,
+    /// <summary>Təlimin yekun imtahanıdırsa təlimin id-si.</summary>
+    Guid? TrainingId = null);
 
 /// <summary>Sınağın detalı — bölmələr və hər bölmədəki sual sayı. Sualların özü YOXDUR.</summary>
 public sealed record ExamDetailDto(
@@ -54,7 +56,8 @@ public sealed record ExamDetailDto(
     DateTime? ApprovedAt,
     /// <summary>Müəllifin ixtisası admin tərəfindən təsdiqlənib.</summary>
     bool AuthorVerified,
-    bool IsPrivate = false);
+    bool IsPrivate = false,
+    Guid? TrainingId = null);
 
 public sealed record ExamSectionSummaryDto(
     Guid Id,
@@ -139,7 +142,11 @@ public sealed record ExamResultDto(
     /// <summary>Sınağa sərf olunan vaxt (saniyə).</summary>
     int ElapsedSeconds,
     IReadOnlyList<ExamSectionResultDto> Sections,
-    string? CertificateCode);
+    string? CertificateCode,
+    /// <summary>Təlim imtahanıdırsa təlimin id-si. Keçməyənə cavab açarı (suallar) boş gəlir.</summary>
+    Guid? TrainingId = null,
+    /// <summary>Təlim imtahanını yenidən verə biləcəyi an (UTC).</summary>
+    DateTime? RetryAt = null);
 
 /// <summary>Bir fənn bölməsi üzrə nəticə.</summary>
 public sealed record ExamSectionResultDto(
@@ -176,6 +183,9 @@ public sealed class CreateExamRequest
 
     /// <summary>Yalnız öz sinfi üçün: moderasiyaya və kataloqa düşmür. Ödənişli ola bilməz.</summary>
     public bool IsPrivate { get; set; }
+
+    /// <summary>Təlimin yekun imtahanı (yalnız Admin). Moderasiyasız hazır olur, kataloqa düşmür.</summary>
+    public Guid? TrainingId { get; set; }
 
     public List<CreateExamSectionRequest> Sections { get; set; } = new();
 }
@@ -249,7 +259,8 @@ public sealed record ExamContentDto(
     string? RejectionReason,
     /// <summary>Cəhd varsa suallar dəyişdirilmir — nüsxəsini çıxarmaq olar.</summary>
     int AttemptCount,
-    IReadOnlyList<ExamContentSectionDto> Sections);
+    IReadOnlyList<ExamContentSectionDto> Sections,
+    Guid? TrainingId = null);
 
 public sealed record ExamContentSectionDto(string Subject, IReadOnlyList<ExamContentQuestionDto> Questions);
 

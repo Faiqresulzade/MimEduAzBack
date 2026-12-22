@@ -112,6 +112,14 @@ public sealed partial class ExamService : IExamService
             throw NotFoundException.For("Sınaq", id);
         }
 
+        // Təlim imtahanını yalnız həmin təlimə yazılan görür.
+        if (exam.TrainingId is { } trainingId
+            && !_currentUser.IsAdmin
+            && !await _db.Enrollments.AnyAsync(e => e.TrainingId == trainingId && e.UserId == _currentUser.UserId, ct))
+        {
+            throw NotFoundException.For("Sınaq", id);
+        }
+
         var view = await BuildViewAsync(exam, ct);
         var attemptCount = await CountAttemptsAsync(id, ct);
         var myAttempt = await LoadMyAttemptSummaryAsync(id, ct);
@@ -179,6 +187,13 @@ public sealed partial class ExamService : IExamService
 
         ValidateSections(request.Sections);
 
+        if (request.TrainingId is { } trainingId)
+        {
+            await PrepareTrainingExamAsync(trainingId, ct);
+            request.IsPaid = false;
+            request.IsPrivate = true;
+        }
+
         if (request.IsPaid)
         {
             RequireNotPrivate(request.IsPrivate);
@@ -196,8 +211,11 @@ public sealed partial class ExamService : IExamService
             PassPercent = request.PassPercent,
             IsPaid = request.IsPaid,
             Price = request.IsPaid ? request.Price : 0m,
-            Status = ExamStatus.Pending,
+            // Təlim imtahanını admin özü qurur — moderasiya gözləmir.
+            Status = request.TrainingId is null ? ExamStatus.Pending : ExamStatus.Approved,
+            ApprovedAt = request.TrainingId is null ? null : DateTime.UtcNow,
             IsPrivate = request.IsPrivate,
+            TrainingId = request.TrainingId,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -220,6 +238,13 @@ public sealed partial class ExamService : IExamService
     {
         var exam = await LoadWithContentAsync(id, tracking: true, ct);
         RequireOwnership(exam);
+
+        if (exam.TrainingId is not null)
+        {
+            // Təlim imtahanı kataloqa çıxmır və ayrıca satılmır.
+            request.IsPrivate = true;
+            request.IsPaid = false;
+        }
 
         var isPrivate = request.IsPrivate ?? exam.IsPrivate;
         if (request.IsPaid) RequireNotPrivate(isPrivate);
@@ -430,9 +455,26 @@ public sealed partial class ExamService : IExamService
         }
 
         await RequireAccessAsync(exam, userId, ct);
+        if (exam.TrainingId is { } trainingId) await RequireTrainingFinishedAsync(trainingId, userId, ct);
 
         var existing = await _db.ExamAttempts
             .FirstOrDefaultAsync(a => a.ExamId == examId && a.UserId == userId, ct);
+
+        if (existing is not null)
+        {
+            // Təlim imtahanından keçməyən bir gün sonra yenidən verə bilər — köhnə cəhd əvəz olunur.
+            if (CanRetake(exam, existing))
+            {
+                _db.ExamAttempts.Remove(existing);
+                await _db.SaveChangesAsync(ct);
+                existing = null;
+            }
+            else if (exam.TrainingId is not null && !existing.Passed && existing.Status != ExamAttemptStatus.InProgress)
+            {
+                throw new ConflictException(
+                    $"İmtahanı hər 24 saatda bir dəfə vermək olur. Növbəti cəhd: {TrainingExamRules.RetryLabel(existing)}.");
+            }
+        }
 
         if (existing is not null)
         {
@@ -571,7 +613,9 @@ public sealed partial class ExamService : IExamService
         string? certificateCode = null;
         if (attempt.Passed)
         {
-            var certificate = await _certificates.IssueForExamAttemptAsync(attempt.Id, ct);
+            var certificate = exam.TrainingId is { } trainingId
+                ? await _certificates.IssueForTrainingExamAsync(trainingId, userId, ct)
+                : await _certificates.IssueForExamAttemptAsync(attempt.Id, ct);
             certificateCode = certificate.Code;
         }
 
@@ -607,7 +651,8 @@ public sealed partial class ExamService : IExamService
 
         var certificateCode = await _db.Certificates
             .AsNoTracking()
-            .Where(c => c.ExamAttemptId == attemptId)
+            .Where(c => c.ExamAttemptId == attemptId
+                || (attempt.Passed && exam.TrainingId != null && c.UserId == attempt.UserId && c.TrainingId == exam.TrainingId))
             .Select(c => c.Code)
             .FirstOrDefaultAsync(ct);
 
@@ -637,8 +682,20 @@ public sealed partial class ExamService : IExamService
             .Where(c => c.ExamAttemptId != null && attemptIds.Contains(c.ExamAttemptId!.Value))
             .ToDictionaryAsync(c => c.ExamAttemptId!.Value, c => c.Code, ct);
 
+        var trainingIds = attempts.Select(a => a.Exam?.TrainingId).OfType<Guid>().ToList();
+        var trainingCodes = trainingIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : (await _db.Certificates
+                .AsNoTracking()
+                .Where(c => c.UserId == userId && c.TrainingId != null && trainingIds.Contains(c.TrainingId!.Value))
+                .Select(c => new { TrainingId = c.TrainingId!.Value, c.Code })
+                .ToListAsync(ct))
+                .GroupBy(c => c.TrainingId)
+                .ToDictionary(g => g.Key, g => g.First().Code);
+
         return attempts
-            .Select(a => a.ToSummaryDto(codes.GetValueOrDefault(a.Id)))
+            .Select(a => a.ToSummaryDto(codes.GetValueOrDefault(a.Id)
+                ?? (a.Passed && a.Exam?.TrainingId is { } id ? trainingCodes.GetValueOrDefault(id) : null)))
             .ToList();
     }
 
@@ -668,6 +725,45 @@ public sealed partial class ExamService : IExamService
         if (exam.AuthorId != _currentUser.UserId && !_currentUser.IsAdmin)
         {
             throw new ForbiddenException("Bu sınağı yalnız müəllifi və ya admin idarə edə bilər.");
+        }
+    }
+
+    /// <summary>Təlim imtahanını yalnız admin yaradır və bir təlimin bir imtahanı olur.</summary>
+    private async Task PrepareTrainingExamAsync(Guid trainingId, CancellationToken ct)
+    {
+        if (!_currentUser.IsAdmin)
+        {
+            throw new ForbiddenException("Təlimin imtahanını yalnız admin yarada bilər.");
+        }
+
+        if (!await _db.Trainings.AnyAsync(t => t.Id == trainingId, ct))
+        {
+            throw NotFoundException.For("Təlim", trainingId);
+        }
+
+        if (await _db.Exams.AnyAsync(e => e.TrainingId == trainingId, ct))
+        {
+            throw new ConflictException("Bu təlimin imtahanı artıq var. Onu düzəldin və ya silib yenisini yaradın.");
+        }
+    }
+
+    private static bool CanRetake(Exam exam, ExamAttempt attempt) =>
+        exam.TrainingId is not null && TrainingExamRules.CanRetake(attempt, DateTime.UtcNow);
+
+    /// <summary>İmtahan təlimin sonundadır: yazılıb, təlim günü çatıb, bütün dərslərə baxıb.</summary>
+    private async Task RequireTrainingFinishedAsync(Guid trainingId, Guid userId, CancellationToken ct)
+    {
+        var enrollment = await _db.Enrollments
+            .AsNoTracking()
+            .Include(e => e.Training)
+            .Where(e => e.TrainingId == trainingId && e.UserId == userId)
+            .Select(e => new { e.Training, Done = e.CompletedLessons.Count, Total = e.Training!.Lessons.Count })
+            .FirstOrDefaultAsync(ct)
+            ?? throw new ForbiddenException("Bu imtahanı yalnız təlimə yazılanlar verə bilər.");
+
+        if (TrainingExamRules.LockedReason(enrollment.Training!, enrollment.Done, enrollment.Total) is { } reason)
+        {
+            throw new BadRequestException(reason);
         }
     }
 
@@ -799,7 +895,9 @@ public sealed partial class ExamService : IExamService
 
         var code = await _db.Certificates
             .AsNoTracking()
-            .Where(c => c.ExamAttemptId == attempt.Id)
+            .Where(c => c.ExamAttemptId == attempt.Id
+                || (attempt.Passed && attempt.Exam!.TrainingId != null
+                    && c.UserId == attempt.UserId && c.TrainingId == attempt.Exam.TrainingId))
             .Select(c => c.Code)
             .FirstOrDefaultAsync(ct);
 
@@ -843,6 +941,12 @@ public sealed partial class ExamService : IExamService
     {
         var answers = attempt.Answers.ToDictionary(a => a.QuestionId);
 
+        // Təlim imtahanı təkrar verilə bilir: keçməyənə cavab açarı göstərilmir, yalnız balı.
+        var hideKey = exam.TrainingId is not null
+            && !attempt.Passed
+            && !_currentUser.IsAdmin
+            && exam.AuthorId != _currentUser.UserId;
+
         var sections = exam.Sections
             .OrderBy(s => s.OrderIndex)
             .Select(s =>
@@ -874,7 +978,7 @@ public sealed partial class ExamService : IExamService
                     questions.Count == 0
                         ? 0
                         : (int)Math.Round(correct * 100d / questions.Count, MidpointRounding.AwayFromZero),
-                    questions);
+                    hideKey ? new List<ExamAnswerReviewDto>() : questions);
             })
             .ToList();
 
@@ -894,7 +998,9 @@ public sealed partial class ExamService : IExamService
             attempt.SubmittedAt,
             (int)Math.Max(0, (finishedAt - attempt.StartedAt).TotalSeconds),
             sections,
-            certificateCode);
+            certificateCode,
+            exam.TrainingId,
+            exam.TrainingId is null ? null : TrainingExamRules.RetryAt(attempt));
     }
 
     private void BuildSections(Exam exam, List<CreateExamSectionRequest> requests)

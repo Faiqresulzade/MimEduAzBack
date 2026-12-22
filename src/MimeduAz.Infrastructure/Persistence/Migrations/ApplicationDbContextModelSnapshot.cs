@@ -617,9 +617,15 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("TrainingId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AuthorId");
+
+                    b.HasIndex("TrainingId")
+                        .IsUnique();
 
                     b.HasIndex("Status", "Subject");
 
@@ -2037,7 +2043,14 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("MimeduAz.Domain.Entities.Training", "Training")
+                        .WithMany()
+                        .HasForeignKey("TrainingId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.Navigation("Author");
+
+                    b.Navigation("Training");
                 });
 
             modelBuilder.Entity("MimeduAz.Domain.Entities.ExamAnswer", b =>

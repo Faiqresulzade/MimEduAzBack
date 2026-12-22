@@ -4,6 +4,7 @@ using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Application.Common.Options;
 using MimeduAz.Application.Common.Utilities;
 using MimeduAz.Contracts.Exams;
+using MimeduAz.Contracts.Trainings;
 using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Services;
@@ -32,6 +33,12 @@ public interface IKsqAiService
 
     /// <summary>Hazır testin (səhifə şəkilləri və/və ya Word mətni) qapalı suallarını sınaq üçün oxuyur.</summary>
     Task<ExamImportDto> ReadExamAsync(IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct);
+
+    /// <summary>
+    /// Təlimin yekun imtahanı üçün suallar yaradır: təlimin proqramından və (varsa) materialından. Yalnız admin.
+    /// </summary>
+    Task<ExamImportDto> WriteTrainingExamAsync(
+        TrainingDetailDto training, IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct);
 }
 
 public sealed class KsqAiService : IKsqAiService
@@ -171,6 +178,31 @@ public sealed class KsqAiService : IKsqAiService
                     ? result
                     : throw new ValidationFailedException(
                         "file", "Bu faylda variantlı sual tapılmadı. Bu cəhd limitinizdən çıxılmadı.");
+            },
+            ct);
+    }
+
+    public async Task<ExamImportDto> WriteTrainingExamAsync(
+        TrainingDetailDto training, IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct)
+    {
+        var cleanText = CleanText(text);
+        var files = await ReadImagesAsync(images, allowEmpty: true, ct, _maxExamImages);
+        var prompt = TrainingExamAi.BuildPrompt(training, files.Count > 0 || cleanText is not null);
+        if (cleanText is not null)
+        {
+            prompt += "\n\n--- MATERIAL ---\n" + cleanText;
+        }
+
+        return await _quota.RunAsync(
+            AiFeature.ExamImport,
+            files.Count,
+            async () =>
+            {
+                var result = TrainingExamAi.Finish(
+                    ExamImport.Parse(await _client.CompleteJsonAsync(prompt, files, 12_000, 180, ct)));
+                return result.Questions.Count > 0
+                    ? result
+                    : throw new ValidationFailedException("file", "AI sual qura bilmədi. Yenidən cəhd edin və ya material yükləyin.");
             },
             ct);
     }

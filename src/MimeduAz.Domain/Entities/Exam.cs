@@ -45,6 +45,13 @@ public class Exam
     /// </summary>
     public bool IsPrivate { get; set; }
 
+    /// <summary>
+    /// Təlimin yekun imtahanıdırsa həmin təlim (bir təlimin bir imtahanı olur). Belə sınaq kataloqda
+    /// görünmür, yalnız təlimə yazılanlar verir və keçən təlimin sertifikatını alır.
+    /// </summary>
+    public Guid? TrainingId { get; set; }
+    public Training? Training { get; set; }
+
     /// <summary>Moderasiya rədd edilibsə səbəb.</summary>
     public string? RejectionReason { get; set; }
 

@@ -26,7 +26,9 @@ public sealed record TrainingDto(
     bool IsArchived = false,
     /// <summary>Təlimin günləri (yyyy-MM-dd). Göstərilməyibsə null.</summary>
     DateOnly? StartDate = null,
-    DateOnly? EndDate = null);
+    DateOnly? EndDate = null,
+    /// <summary>Yekun imtahanı varsa onun id-si — sertifikat imtahandan keçənə verilir.</summary>
+    Guid? ExamId = null);
 
 public sealed record TrainingDetailDto(
     Guid Id,
@@ -48,7 +50,9 @@ public sealed record TrainingDetailDto(
     bool IsArchived = false,
     /// <summary>Təlimin günləri (yyyy-MM-dd). Göstərilməyibsə null.</summary>
     DateOnly? StartDate = null,
-    DateOnly? EndDate = null);
+    DateOnly? EndDate = null,
+    /// <summary>Yekun imtahanı varsa onun id-si — sertifikat imtahandan keçənə verilir.</summary>
+    Guid? ExamId = null);
 
 /// <summary>
 /// Təlimin bir dərsi. <see cref="VideoUrl"/> yalnız təlimə yazılmış istifadəçiyə
@@ -73,7 +77,24 @@ public sealed record TrainingLessonsDto(
     int TotalLessonCount,
     int ProgressPercent,
     EnrollmentStatus Status,
-    string? CertificateCode);
+    string? CertificateCode,
+    TrainingExamDto? Exam = null);
+
+/// <summary>Təlimin yekun imtahanı — yazılmış istifadəçinin vəziyyəti ilə.</summary>
+public sealed record TrainingExamDto(
+    Guid ExamId,
+    int QuestionCount,
+    int DurationMinutes,
+    int PassPercent,
+    /// <summary>İmtahan hələ bağlıdırsa səbəb (təlim günü çatmayıb və ya dərslərə baxılmayıb).</summary>
+    string? LockedReason,
+    Guid? AttemptId,
+    /// <summary>Cəhd davam edir — "Davam et".</summary>
+    bool InProgress,
+    bool Passed,
+    int? ScorePercent,
+    /// <summary>Keçməyibsə yenidən verə biləcəyi an (UTC).</summary>
+    DateTime? RetryAt);
 
 /// <summary>Dərs tamamlandıqdan sonra qayıdan yenilənmiş irəliləyiş.</summary>
 public sealed record LessonProgressDto(
@@ -89,6 +110,9 @@ public sealed record LessonProgressDto(
 
 public sealed class CreateTrainingLessonRequest
 {
+    /// <summary>"replace" rejimində mövcud dərsin id-si: dərs yenilənir, baxanların işarəsi itmir.</summary>
+    public Guid? Id { get; set; }
+
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string? VideoUrl { get; set; }
@@ -116,6 +140,15 @@ public sealed class CreateTrainingRequest
     public List<CreateTrainingLessonRequest> Lessons { get; set; } = new();
 }
 
+/// <summary>Bir daha keçirilməyən təlimi videoyazı kimi satışda saxlamaq.</summary>
+public sealed class PublishRecordingRequest
+{
+    public string VideoUrl { get; set; } = string.Empty;
+
+    /// <summary>Videoyazının qiyməti (0 — pulsuz). null — təlimin qiyməti qalır.</summary>
+    public decimal? Price { get; set; }
+}
+
 /// <summary>Mövcud təlimə dərs əlavə etmə. <see cref="Mode"/> = "append" | "replace".</summary>
 public sealed class SaveTrainingLessonsRequest
 {
@@ -137,7 +170,8 @@ public sealed record MyTrainingDto(
     EnrollmentStatus Status,
     DateTime EnrolledAt,
     DateTime? CompletedAt,
-    string? CertificateCode);
+    string? CertificateCode,
+    Guid? ExamId = null);
 
 /// <summary>
 /// Təlimin redaktəsi. Dərslər ayrıca <c>PUT /trainings/{id}/lessons</c> ilə idarə olunur,

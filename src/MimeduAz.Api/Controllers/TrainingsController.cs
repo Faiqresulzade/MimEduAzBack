@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MimeduAz.Application.Services;
 using MimeduAz.Contracts.Common;
+using MimeduAz.Contracts.Exams;
 using MimeduAz.Contracts.Trainings;
 using MimeduAz.Domain.Constants;
 
@@ -15,9 +16,11 @@ public sealed class TrainingsController : ControllerBase
 {
     private readonly ITrainingService _trainings;
     private readonly ITrainingSyllabusAiService _syllabusAi;
+    private readonly IKsqAiService _ai;
 
-    public TrainingsController(ITrainingService trainings, ITrainingSyllabusAiService syllabusAi)
+    public TrainingsController(ITrainingService trainings, ITrainingSyllabusAiService syllabusAi, IKsqAiService ai)
     {
+        _ai = ai;
         _trainings = trainings;
         _syllabusAi = syllabusAi;
     }
@@ -123,6 +126,48 @@ public sealed class TrainingsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TrainingDetailDto>> Unarchive(Guid id, CancellationToken ct)
         => Ok(await _trainings.SetArchivedAsync(id, false, ct));
+
+    /// <summary>Bir daha keçirilməyəcək təlimi videoyazı kimi kataloqda saxlayır. Yalnız Admin.</summary>
+    [HttpPost("{id:guid}/recording")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [ProducesResponseType(typeof(TrainingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TrainingDetailDto>> PublishRecording(
+        Guid id, PublishRecordingRequest request, CancellationToken ct)
+        => Ok(await _trainings.PublishRecordingAsync(id, request, ct));
+
+    /// <summary>
+    /// Yekun imtahan üçün 15 sual təklif edir (saxlamır): təlimin proqramından və istəyə bağlı materialdan
+    /// (<c>images</c> — ən çox 8 səhifə, <c>text</c> — fayldan çıxarılan mətn). Yalnız Admin.
+    /// </summary>
+    [HttpPost("{id:guid}/ai/exam")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [RequestSizeLimit(60 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(ExamImportDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ExamImportDto>> SuggestExam(
+        Guid id, [FromForm] List<IFormFile>? images, [FromForm] string? text, CancellationToken ct)
+    {
+        var training = await _trainings.GetByIdAsync(id, ct);
+        var streams = new List<Stream>();
+        try
+        {
+            var uploads = (images ?? new List<IFormFile>()).Select(file =>
+            {
+                var stream = file.OpenReadStream();
+                streams.Add(stream);
+                return new KsqUpload(stream, file.ContentType ?? string.Empty, file.Length);
+            }).ToList();
+            return Ok(await _ai.WriteTrainingExamAsync(training, uploads, text, ct));
+        }
+        finally
+        {
+            foreach (var stream in streams) await stream.DisposeAsync();
+        }
+    }
 
     /// <summary>Təlimə yazılanların siyahısı. Yalnız Admin.</summary>
     [HttpGet("{id:guid}/enrollments")]

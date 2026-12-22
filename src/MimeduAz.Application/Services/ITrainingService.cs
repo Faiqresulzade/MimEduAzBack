@@ -19,6 +19,12 @@ public interface ITrainingService
     /// <summary>Təlimi arxivə çıxarır və ya arxivdən qaytarır. Yalnız Admin.</summary>
     Task<TrainingDetailDto> SetArchivedAsync(Guid id, bool archived, CancellationToken ct);
 
+    /// <summary>
+    /// Bir daha keçirilməyəcək təlimi videoyazıya çevirir: arxivdən çıxır, formatı Video olur, yer limiti
+    /// götürülür, videoyazı dərs kimi əlavə olunur. Yazılmış olanlar ona pulsuz baxır. Yalnız Admin.
+    /// </summary>
+    Task<TrainingDetailDto> PublishRecordingAsync(Guid id, PublishRecordingRequest request, CancellationToken ct);
+
     /// <summary>Təlimə yazılanların siyahısı (ən yenisi əvvəldə). Yalnız Admin.</summary>
     Task<IReadOnlyList<TrainingEnrollmentDto>> GetEnrollmentsAsync(Guid id, CancellationToken ct);
 

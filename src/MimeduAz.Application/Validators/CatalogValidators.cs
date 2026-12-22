@@ -156,7 +156,7 @@ public sealed class CreateTrainingLessonRequestValidator : AbstractValidator<Cre
     public CreateTrainingLessonRequestValidator()
     {
         RuleFor(x => x.Title).NotEmpty().WithMessage("Dərsin başlığı boş ola bilməz.").MaximumLength(200);
-        RuleFor(x => x.Description).NotEmpty().WithMessage("Dərsin təsviri boş ola bilməz.").MaximumLength(2000);
+        RuleFor(x => x.Description).NotNull().MaximumLength(2000);
 
         RuleFor(x => x.VideoUrl)
             .Must(url => Uri.TryCreate(url, UriKind.Absolute, out var uri)
@@ -170,6 +170,21 @@ public sealed class CreateTrainingLessonRequestValidator : AbstractValidator<Cre
     }
 }
 
+public sealed class PublishRecordingRequestValidator : AbstractValidator<PublishRecordingRequest>
+{
+    public PublishRecordingRequestValidator()
+    {
+        RuleFor(x => x.VideoUrl)
+            .MaximumLength(1000)
+            .Must(url => Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                         && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            .WithMessage("Videoyazının tam linkini yazın (https:// ilə).");
+
+        RuleFor(x => x.Price).GreaterThanOrEqualTo(0).When(x => x.Price.HasValue)
+            .WithMessage("Qiymət mənfi ola bilməz.");
+    }
+}
+
 public sealed class SaveTrainingLessonsRequestValidator : AbstractValidator<SaveTrainingLessonsRequest>
 {
     public SaveTrainingLessonsRequestValidator()
@@ -178,7 +193,7 @@ public sealed class SaveTrainingLessonsRequestValidator : AbstractValidator<Save
             .Must(m => m is "append" or "replace")
             .WithMessage("Mode yalnız \"append\" və ya \"replace\" ola bilər.");
 
-        RuleFor(x => x.Lessons).NotEmpty().WithMessage("Ən azı bir dərs göndərilməlidir.");
+        RuleFor(x => x.Lessons).NotEmpty().When(x => x.Mode != "replace").WithMessage("Ən azı bir dərs göndərilməlidir.");
         RuleForEach(x => x.Lessons).SetValidator(new CreateTrainingLessonRequestValidator());
     }
 }

@@ -48,7 +48,8 @@ public sealed partial class ExamService
                         .Select(q => new ExamContentQuestionDto(
                             q.QuestionText, q.ImagePath, ImageUrl(q), q.Options, q.CorrectOptionIndex))
                         .ToList()))
-                .ToList());
+                .ToList(),
+            exam.TrainingId);
     }
 
     public async Task<ExamResultsDto> GetResultsAsync(Guid id, CancellationToken ct)

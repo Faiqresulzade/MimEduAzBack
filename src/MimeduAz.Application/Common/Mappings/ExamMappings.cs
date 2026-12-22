@@ -43,7 +43,8 @@ public static class ExamMappings
             exam.CreatedAt,
             exam.ApprovedAt,
             exam.IsPrivate,
-            context.IsAuthor || context.IsAdmin ? exam.RejectionReason : null);
+            context.IsAuthor || context.IsAdmin ? exam.RejectionReason : null,
+            exam.TrainingId);
     }
 
     public static ExamDetailDto ToDetailDto(
@@ -82,7 +83,8 @@ public static class ExamMappings
             exam.CreatedAt,
             exam.ApprovedAt,
             exam.Author?.TeacherVerifiedAt is not null,
-            exam.IsPrivate);
+            exam.IsPrivate,
+            exam.TrainingId);
     }
 
     public static ExamAttemptSummaryDto ToSummaryDto(this ExamAttempt attempt, string? certificateCode) =>

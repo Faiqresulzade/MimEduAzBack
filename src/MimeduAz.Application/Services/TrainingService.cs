@@ -89,8 +89,11 @@ public sealed class TrainingService : ITrainingService
     {
         var seatsTaken = await _db.Enrollments.CountAsync(e => e.TrainingId == training.Id, ct);
         var lessonCount = await _db.TrainingLessons.CountAsync(l => l.TrainingId == training.Id, ct);
-        return training.ToDetailDto(seatsTaken, lessonCount, isEnrolled: false);
+        return training.ToDetailDto(seatsTaken, lessonCount, isEnrolled: false, await ExamIdAsync(training.Id, ct));
     }
+
+    private async Task<Guid?> ExamIdAsync(Guid trainingId, CancellationToken ct) =>
+        await _db.Exams.Where(e => e.TrainingId == trainingId).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
 
     private void ValidatePoster(TrainingPosterUpload poster)
     {
@@ -152,11 +155,12 @@ public sealed class TrainingService : ITrainingService
             {
                 Training = t,
                 SeatsTaken = t.Enrollments.Count,
-                LessonCount = t.Lessons.Count
+                LessonCount = t.Lessons.Count,
+                ExamId = _db.Exams.Where(e => e.TrainingId == t.Id).Select(e => (Guid?)e.Id).FirstOrDefault()
             })
             .ToListAsync(ct);
 
-        return trainings.Select(x => x.Training.ToDto(x.SeatsTaken, x.LessonCount)).ToList();
+        return trainings.Select(x => x.Training.ToDto(x.SeatsTaken, x.LessonCount, x.ExamId)).ToList();
     }
 
     public async Task<TrainingDetailDto> GetByIdAsync(Guid id, CancellationToken ct)
@@ -175,7 +179,7 @@ public sealed class TrainingService : ITrainingService
 
         if (!isEnrolled) _currentUser.EnsureNotPupil();
 
-        return training.ToDetailDto(seatsTaken, lessonCount, isEnrolled);
+        return training.ToDetailDto(seatsTaken, lessonCount, isEnrolled, await ExamIdAsync(id, ct));
     }
 
     public async Task<TrainingDetailDto> CreateAsync(CreateTrainingRequest request, CancellationToken ct)
@@ -275,7 +279,7 @@ public sealed class TrainingService : ITrainingService
         _logger.LogInformation("Təlim yeniləndi. TrainingId: {TrainingId}", id);
 
         var lessonCount = await _db.TrainingLessons.CountAsync(l => l.TrainingId == id, ct);
-        return training.ToDetailDto(seatsTaken, lessonCount, isEnrolled: false);
+        return training.ToDetailDto(seatsTaken, lessonCount, isEnrolled: false, await ExamIdAsync(id, ct));
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct)
@@ -337,9 +341,41 @@ public sealed class TrainingService : ITrainingService
 
         _logger.LogInformation("Təlim {Action}. TrainingId: {TrainingId}", archived ? "arxivə çıxarıldı" : "arxivdən qaytarıldı", id);
 
-        var seatsTaken = await _db.Enrollments.CountAsync(e => e.TrainingId == id, ct);
-        var lessonCount = await _db.TrainingLessons.CountAsync(l => l.TrainingId == id, ct);
-        return training.ToDetailDto(seatsTaken, lessonCount, false);
+        return await ToDetailAsync(training, ct);
+    }
+
+    public async Task<TrainingDetailDto> PublishRecordingAsync(
+        Guid id, PublishRecordingRequest request, CancellationToken ct)
+    {
+        var training = await _db.Trainings
+            .Include(t => t.SyllabusItems)
+            .Include(t => t.Lessons)
+            .FirstOrDefaultAsync(t => t.Id == id, ct)
+            ?? throw NotFoundException.For("Təlim", id);
+
+        // Tarix qalır: kataloqda «keçirilib» yazılır, videoyazı yenə də alınır.
+        training.IsArchived = false;
+        training.Format = TrainingFormat.Video;
+        training.SeatLimit = null;
+        training.Price = request.Price ?? training.Price;
+
+        var url = request.VideoUrl.Trim();
+        if (training.Lessons.All(l => l.VideoUrl != url))
+        {
+            _db.TrainingLessons.Add(new TrainingLesson
+            {
+                TrainingId = training.Id,
+                OrderIndex = training.Lessons.Count == 0 ? 0 : training.Lessons.Max(l => l.OrderIndex) + 1,
+                Title = "Təlimin videoyazısı",
+                VideoUrl = url
+            });
+        }
+
+        await _db.SaveChangesAsync(ct);
+        await RecalculateProgressAsync(id, ct);
+        _logger.LogInformation("Təlim videoyazıya çevrildi. TrainingId: {TrainingId}", id);
+
+        return await ToDetailAsync(training, ct);
     }
 
     public async Task<IReadOnlyList<TrainingEnrollmentDto>> GetEnrollmentsAsync(Guid id, CancellationToken ct)
@@ -431,7 +467,8 @@ public sealed class TrainingService : ITrainingService
             {
                 Enrollment = e,
                 CompletedLessons = e.CompletedLessons.Count,
-                TotalLessons = e.Training!.Lessons.Count
+                TotalLessons = e.Training!.Lessons.Count,
+                ExamId = _db.Exams.Where(x => x.TrainingId == e.TrainingId).Select(x => (Guid?)x.Id).FirstOrDefault()
             })
             .ToListAsync(ct);
 
@@ -463,7 +500,8 @@ public sealed class TrainingService : ITrainingService
                 e.Status,
                 e.EnrolledAt,
                 e.CompletedAt,
-                certificateByTraining.GetValueOrDefault(e.TrainingId));
+                certificateByTraining.GetValueOrDefault(e.TrainingId),
+                x.ExamId);
         }).ToList();
     }
 
@@ -516,7 +554,42 @@ public sealed class TrainingService : ITrainingService
             lessons.Count,
             enrollment?.ProgressPercent ?? 0,
             enrollment?.Status ?? EnrollmentStatus.InProgress,
-            certificateCode);
+            certificateCode,
+            await LoadExamAsync(training, userId, completedAtByLesson.Count, lessons.Count, ct));
+    }
+
+    private async Task<TrainingExamDto?> LoadExamAsync(
+        Training training, Guid userId, int completedLessons, int totalLessons, CancellationToken ct)
+    {
+        var exam = await _db.Exams
+            .AsNoTracking()
+            .Where(e => e.TrainingId == training.Id)
+            .Select(e => new
+            {
+                e.Id,
+                e.DurationMinutes,
+                e.PassPercent,
+                QuestionCount = e.Sections.SelectMany(s => s.Questions).Count(),
+                Attempt = e.Attempts.FirstOrDefault(a => a.UserId == userId)
+            })
+            .FirstOrDefaultAsync(ct);
+
+        if (exam is null) return null;
+
+        var retryAt = exam.Attempt is null ? null : TrainingExamRules.RetryAt(exam.Attempt);
+        var inProgress = exam.Attempt is { Status: ExamAttemptStatus.InProgress } && retryAt is null;
+
+        return new TrainingExamDto(
+            exam.Id,
+            exam.QuestionCount,
+            exam.DurationMinutes,
+            exam.PassPercent,
+            TrainingExamRules.LockedReason(training, completedLessons, totalLessons),
+            exam.Attempt?.Id,
+            inProgress,
+            exam.Attempt?.Passed ?? false,
+            inProgress ? null : exam.Attempt?.ScorePercent,
+            retryAt);
     }
 
     public async Task<LessonProgressDto> SetLessonCompletionAsync(
@@ -582,7 +655,13 @@ public sealed class TrainingService : ITrainingService
         await _db.SaveChangesAsync(ct);
 
         string? certificateCode = null;
-        if (enrollment.Status == EnrollmentStatus.Completed)
+        if (enrollment.Status == EnrollmentStatus.Completed
+            && await _db.Exams.AnyAsync(e => e.TrainingId == trainingId, ct))
+        {
+            // Yekun imtahanı olan təlimdə sertifikatı dərslər yox, imtahan verir.
+            certificateCode = await GetCertificateCodeAsync(userId, trainingId, ct);
+        }
+        else if (enrollment.Status == EnrollmentStatus.Completed)
         {
             // İdempotentdir: təkrar çağırışda mövcud sertifikat qaytarılır.
             var certificate = await _certificates.IssueForTrainingCompletionAsync(enrollment.Id, ct);
@@ -617,14 +696,29 @@ public sealed class TrainingService : ITrainingService
 
         if (string.Equals(request.Mode, ReplaceMode, StringComparison.OrdinalIgnoreCase))
         {
-            _db.TrainingLessons.RemoveRange(training.Lessons);
-            training.Lessons.Clear();
+            var kept = request.Lessons.Select(l => l.Id).OfType<Guid>().ToHashSet();
+            foreach (var removed in training.Lessons.Where(l => !kept.Contains(l.Id)).ToList())
+            {
+                _db.TrainingLessons.Remove(removed);
+                training.Lessons.Remove(removed);
+            }
         }
 
         var nextIndex = training.Lessons.Count == 0 ? 0 : training.Lessons.Max(l => l.OrderIndex) + 1;
 
         foreach (var lesson in request.Lessons)
         {
+            // Mövcud dərs yerində yenilənir — baxanların «Tamamladım» işarəsi itmir.
+            if (training.Lessons.FirstOrDefault(l => l.Id == lesson.Id) is { } existing)
+            {
+                existing.OrderIndex = nextIndex++;
+                existing.Title = lesson.Title.Trim();
+                existing.Description = lesson.Description.Trim();
+                existing.VideoUrl = string.IsNullOrWhiteSpace(lesson.VideoUrl) ? null : lesson.VideoUrl.Trim();
+                existing.DurationMinutes = lesson.DurationMinutes;
+                continue;
+            }
+
             _db.TrainingLessons.Add(new TrainingLesson
             {
                 TrainingId = training.Id,
@@ -655,6 +749,8 @@ public sealed class TrainingService : ITrainingService
         var enrollments = await _db.Enrollments
             .Include(e => e.CompletedLessons)
             .Where(e => e.TrainingId == trainingId)
+            // Sertifikatını almış adam sonradan əlavə olunan videoya görə «davam edir» vəziyyətinə qayıtmasın.
+            .Where(e => !_db.Certificates.Any(c => c.TrainingId == trainingId && c.UserId == e.UserId))
             .ToListAsync(ct);
 
         foreach (var enrollment in enrollments)

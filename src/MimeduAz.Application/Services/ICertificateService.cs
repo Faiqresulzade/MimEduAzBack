@@ -32,6 +32,11 @@ public interface ICertificateService
     Task<CertificateDto> IssueForTrainingCompletionAsync(Guid enrollmentId, CancellationToken ct);
 
     /// <summary>
+    /// Təlimin yekun imtahanından keçənə təlim sertifikatı verir və təlimi tamamlanmış sayır (idempotent).
+    /// </summary>
+    Task<CertificateDto> IssueForTrainingExamAsync(Guid trainingId, Guid userId, CancellationToken ct);
+
+    /// <summary>
     /// Sertifikatın endirilə bilən sənədini (A4 PNG və ya PDF) qaytarır.
     /// Doğrulama kimi publikdir - işəgötürən sertifikatı yükləyib yoxlaya bilsin.
     /// </summary>
