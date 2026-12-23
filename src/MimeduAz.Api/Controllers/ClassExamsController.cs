@@ -49,6 +49,35 @@ public sealed class ClassExamsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Yazılı cavabın şəkli (dəftərdən), bir suala ən çox 3.</summary>
+    [HttpPost("attempts/{token:guid}/questions/{questionId:guid}/photos")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    [ProducesResponseType(typeof(ExamAnswerPhotoDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamAnswerPhotoDto>> AddPhoto(
+        Guid token, Guid questionId, IFormFile file, CancellationToken ct)
+    {
+        await using var stream = file.OpenReadStream();
+        return Ok(await _exams.AddClassPhotoAsync(
+            token, questionId, new ExamImageUpload(stream, file.FileName, file.Length), ct));
+    }
+
+    [HttpDelete("attempts/{token:guid}/photos/{photoId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RemovePhoto(Guid token, Guid photoId, CancellationToken ct)
+    {
+        await _exams.RemoveClassPhotoAsync(token, photoId, ct);
+        return NoContent();
+    }
+
+    [HttpGet("attempts/{token:guid}/photos/{photoId:guid}")]
+    [Produces("application/octet-stream")]
+    public async Task<IActionResult> Photo(Guid token, Guid photoId, CancellationToken ct)
+    {
+        var file = await _exams.GetClassPhotoAsync(token, photoId, ct);
+        Response.Headers.CacheControl = "no-store";
+        return File(file.Content, FilesController.ContentType(file.FileName));
+    }
+
     [HttpPost("attempts/{token:guid}/submit")]
     [ProducesResponseType(typeof(ClassAttemptDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<ClassAttemptDto>> Submit(Guid token, SubmitExamRequest request, CancellationToken ct) =>

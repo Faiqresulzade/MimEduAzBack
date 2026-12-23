@@ -649,14 +649,18 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("AnswerText")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<Guid>("AttemptId")
                         .HasColumnType("uuid");
 
                     b.Property<bool>("IsCorrect")
                         .HasColumnType("boolean");
+
+                    b.Property<decimal?>("Points")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)");
 
                     b.Property<Guid>("QuestionId")
                         .HasColumnType("uuid");
@@ -672,6 +676,40 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("exam_answers", (string)null);
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.ExamAnswerPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AttemptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ClassAttemptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AttemptId");
+
+                    b.HasIndex("ClassAttemptId");
+
+                    b.HasIndex("QuestionId");
+
+                    b.ToTable("exam_answer_photos", (string)null);
                 });
 
             modelBuilder.Entity("MimeduAz.Domain.Entities.ExamAttempt", b =>
@@ -691,6 +729,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("Passed")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("PendingCount")
+                        .HasColumnType("integer");
 
                     b.Property<int>("QuestionCount")
                         .HasColumnType("integer");
@@ -784,10 +825,16 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal[]>("GivenPoints")
+                        .HasColumnType("numeric[]");
+
                     b.Property<string>("NameKey")
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
+
+                    b.Property<int>("PendingCount")
+                        .HasColumnType("integer");
 
                     b.Property<int>("QuestionCount")
                         .HasColumnType("integer");
@@ -840,8 +887,8 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<string>("CorrectAnswer")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<int>("CorrectOptionIndex")
                         .HasColumnType("integer");
@@ -866,6 +913,11 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("OrderMatters")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("Points")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<string>("QuestionText")
                         .IsRequired()
@@ -2115,6 +2167,31 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Navigation("Question");
                 });
 
+            modelBuilder.Entity("MimeduAz.Domain.Entities.ExamAnswerPhoto", b =>
+                {
+                    b.HasOne("MimeduAz.Domain.Entities.ExamAttempt", "Attempt")
+                        .WithMany("Photos")
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("MimeduAz.Domain.Entities.ExamClassAttempt", "ClassAttempt")
+                        .WithMany("Photos")
+                        .HasForeignKey("ClassAttemptId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("MimeduAz.Domain.Entities.ExamQuestion", "Question")
+                        .WithMany()
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Attempt");
+
+                    b.Navigation("ClassAttempt");
+
+                    b.Navigation("Question");
+                });
+
             modelBuilder.Entity("MimeduAz.Domain.Entities.ExamAttempt", b =>
                 {
                     b.HasOne("MimeduAz.Domain.Entities.Exam", "Exam")
@@ -2436,11 +2513,18 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Navigation("Answers");
 
                     b.Navigation("Certificate");
+
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("MimeduAz.Domain.Entities.ExamClass", b =>
                 {
                     b.Navigation("Attempts");
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.ExamClassAttempt", b =>
+                {
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("MimeduAz.Domain.Entities.ExamQuestion", b =>

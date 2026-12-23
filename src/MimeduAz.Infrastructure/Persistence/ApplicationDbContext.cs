@@ -33,6 +33,7 @@ public sealed class ApplicationDbContext
     public DbSet<ExamClass> ExamClasses => Set<ExamClass>();
     public DbSet<ExamClassAttempt> ExamClassAttempts => Set<ExamClassAttempt>();
     public DbSet<ExamAnswer> ExamAnswers => Set<ExamAnswer>();
+    public DbSet<ExamAnswerPhoto> ExamAnswerPhotos => Set<ExamAnswerPhoto>();
     public DbSet<Certificate> Certificates => Set<Certificate>();
     public DbSet<BlogPost> BlogPosts => Set<BlogPost>();
     public DbSet<RequestLog> RequestLogs => Set<RequestLog>();

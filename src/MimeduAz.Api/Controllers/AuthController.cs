@@ -143,11 +143,14 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> DeleteMe(
         [FromServices] ITeacherVerificationService verifications,
+        [FromServices] IExamService exams,
         [FromServices] ICurrentUserService currentUser,
         CancellationToken ct)
     {
         var userId = currentUser.RequireUserId();
+        var photos = await exams.GetPhotoPathsOfUserAsync(userId, ct);
         await _auth.DeleteCurrentAccountAsync(ct);
+        await exams.DeletePhotoFilesAsync(photos, ct);
         await verifications.RemoveForUserAsync(userId, ct);
         return NoContent();
     }

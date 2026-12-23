@@ -149,7 +149,7 @@ public sealed class ExamsController : ControllerBase
     }
 
     /// <summary>
-    /// Hazır testin qapalı suallarını AI ilə oxuyur; heç nə yaratmır — müəllim yoxlayıb özü saxlayır.
+    /// Hazır testin suallarını AI ilə oxuyur (<c>written</c> göndərilməsə yazılı cavablı suallar buraxılır — köhnə tətbiqlər); heç nə yaratmır — müəllim yoxlayıb özü saxlayır.
     /// <c>images</c> — səhifə şəkilləri (ən çox 8), <c>text</c> — Word faylının mətni (frontend çıxarır). Fayl saxlanmır.
     /// </summary>
     [HttpPost("ai/import")]
@@ -160,7 +160,8 @@ public sealed class ExamsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<ExamImportDto>> AiImport(
-        [FromForm] List<IFormFile>? images, [FromForm] string? text, CancellationToken ct)
+        [FromForm] List<IFormFile>? images, [FromForm] string? text, [FromForm] bool written = false,
+        CancellationToken ct = default)
     {
         var streams = new List<Stream>();
         try
@@ -171,7 +172,7 @@ public sealed class ExamsController : ControllerBase
                 streams.Add(stream);
                 return new KsqUpload(stream, file.ContentType ?? string.Empty, file.Length);
             }).ToList();
-            return Ok(await _ai.ReadExamAsync(uploads, text, ct));
+            return Ok(await _ai.ReadExamAsync(uploads, text, written, ct));
         }
         finally
         {
@@ -244,6 +245,23 @@ public sealed class ExamsController : ControllerBase
     public async Task<ActionResult<ExamResultDto>> ClassAttempt(Guid attemptId, CancellationToken ct) =>
         Ok(await _exams.GetClassAttemptResultAsync(attemptId, ct));
 
+    /// <summary>Yazılı cavablara bal: sinfi yaradan müəllim. Faiz yenidən hesablanır.</summary>
+    [HttpPut("class-attempts/{attemptId:guid}/grades")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(typeof(ExamResultDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamResultDto>> GradeClassAttempt(
+        Guid attemptId, GradeExamRequest request, CancellationToken ct) =>
+        Ok(await _exams.GradeClassAttemptAsync(attemptId, request, ct));
+
+    /// <summary>Yazılı cavablara bal: sınağın müəllifi və admin. Hamısı yoxlananda keçənə sertifikat verilir.</summary>
+    [HttpPut("attempts/{attemptId:guid}/grades")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    [ProducesResponseType(typeof(ExamResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ExamResultDto>> GradeAttempt(
+        Guid attemptId, GradeExamRequest request, CancellationToken ct) =>
+        Ok(await _exams.GradeAttemptAsync(attemptId, request, ct));
+
     /// <summary>Şagirdin cəhdini silir — yenidən başlaya bilər.</summary>
     [HttpDelete("class-attempts/{attemptId:guid}")]
     [Authorize(Roles = AppRoles.AuthorRoles)]
@@ -302,6 +320,39 @@ public sealed class ExamsController : ControllerBase
     public async Task<ActionResult<ExamResultDto>> Submit(
         Guid attemptId, SubmitExamRequest request, CancellationToken ct) =>
         Ok(await _exams.SubmitAsync(attemptId, request, ct));
+
+    /// <summary>Yazılı cavabın şəkli (dəftərdən), bir suala ən çox 3. Yalnız gedən öz cəhdinə.</summary>
+    [HttpPost("attempts/{attemptId:guid}/questions/{questionId:guid}/photos")]
+    [Authorize]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    [ProducesResponseType(typeof(ExamAnswerPhotoDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamAnswerPhotoDto>> AddPhoto(
+        Guid attemptId, Guid questionId, IFormFile file, CancellationToken ct)
+    {
+        await using var stream = file.OpenReadStream();
+        return Ok(await _exams.AddAttemptPhotoAsync(
+            attemptId, questionId, new ExamImageUpload(stream, file.FileName, file.Length), ct));
+    }
+
+    [HttpDelete("attempts/{attemptId:guid}/photos/{photoId:guid}")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RemovePhoto(Guid attemptId, Guid photoId, CancellationToken ct)
+    {
+        await _exams.RemoveAttemptPhotoAsync(attemptId, photoId, ct);
+        return NoContent();
+    }
+
+    /// <summary>Cavab şəklinin özü: cavabı yazan və onu yoxlayan müəllim üçün. Açıq ünvanı yoxdur.</summary>
+    [HttpGet("answer-photos/{photoId:guid}")]
+    [Authorize]
+    [Produces("application/octet-stream")]
+    public async Task<IActionResult> AnswerPhoto(Guid photoId, CancellationToken ct)
+    {
+        var file = await _exams.GetAnswerPhotoAsync(photoId, ct);
+        Response.Headers.CacheControl = "no-store";
+        return File(file.Content, FilesController.ContentType(file.FileName));
+    }
 
     /// <summary>Tamamlanmış cəhdin nəticəsi — fənn üzrə bal və cavab açarı ilə.</summary>
     [HttpGet("attempts/{attemptId:guid}")]

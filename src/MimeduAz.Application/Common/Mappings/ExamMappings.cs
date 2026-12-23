@@ -99,7 +99,8 @@ public static class ExamMappings
             attempt.StartedAt,
             attempt.ExpiresAt,
             attempt.SubmittedAt,
-            certificateCode);
+            certificateCode,
+            attempt.PendingCount);
 
     private static bool CanAccess(Exam exam, ExamViewContext context) =>
         !exam.IsPaid || context.HasPaidAccess;

@@ -35,8 +35,11 @@ public class ExamQuestion
 
     public ExamQuestionKind Kind { get; set; } = ExamQuestionKind.Closed;
 
-    /// <summary>Açıq sualın düzgün cavabı: 12,5 · 1,2,4 · 1-a,c; 2-b. Sınaq gedərkən HEÇ VAXT göndərilmir.</summary>
+    /// <summary>Açıq sualın düzgün cavabı: 12,5 · 1,2,4 · 1-a,c; 2-b. Yazılı sualda nümunə cavab və ya meyar (boş ola bilər). Sınaq gedərkən HEÇ VAXT göndərilmir.</summary>
     public string? CorrectAnswer { get; set; }
+
+    /// <summary>Sualın (yazılı sualda ən yüksək) balı. Müəllim bal təyin etməyibsə 1.</summary>
+    public int Points { get; set; } = 1;
 
     /// <summary>Müəllimin yazdığı nümunə («belə yazın»). null — tipin hazır nümunəsi göstərilir.</summary>
     public string? AnswerHint { get; set; }

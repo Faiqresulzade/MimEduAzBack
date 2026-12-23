@@ -13,6 +13,10 @@ public static partial class OpenAnswer
 {
     public const int MaxLength = 200;
     public const int MaxHintLength = 100;
+    /// <summary>Şagirdin yazılı cavabı.</summary>
+    public const int MaxWrittenLength = 4000;
+    /// <summary>Yazılı sualın nümunə cavabı.</summary>
+    public const int MaxSampleLength = 2000;
 
     public static bool IsCorrect(ExamQuestion question, int? selectedIndex, string? text)
     {
@@ -64,6 +68,7 @@ public static partial class OpenAnswer
     /// <summary>Şagirdə göstərilən nümunə: müəllimin yazdığı, yoxdursa tipin hazır nümunəsi — düzgün cavabın özü deyil.</summary>
     public static string Hint(ExamQuestion question)
     {
+        if (question.Kind == ExamQuestionKind.Written) return "cavabınızı sözlə";
         if (!string.IsNullOrWhiteSpace(question.AnswerHint)) return question.AnswerHint;
 
         var letters = question.Kind == ExamQuestionKind.Choice && Choice(question.CorrectAnswer).Any(x => char.IsLetter(x[0]));
@@ -82,11 +87,12 @@ public static partial class OpenAnswer
         question.Kind == ExamQuestionKind.Match ? Match(question.CorrectAnswer).Keys.ToList() : Array.Empty<string>();
 
     /// <summary>Cavabsız sayılan yazı null olur.</summary>
-    public static string? Clean(string? text)
+    public static string? Clean(ExamQuestionKind kind, string? text)
     {
         text = text?.Trim();
         if (string.IsNullOrEmpty(text)) return null;
-        return text.Length > MaxLength ? text[..MaxLength] : text;
+        var max = kind == ExamQuestionKind.Written ? MaxWrittenLength : MaxLength;
+        return text.Length > max ? text[..max] : text;
     }
 
     /// <summary>12,5 · 12.5 · -3 · 1/2 · x = 4 · 5 q (vahid nəzərə alınmır).</summary>

@@ -28,9 +28,14 @@ public class ExamAttempt
     public int ScorePercent { get; set; }
     public int CorrectCount { get; set; }
     public int QuestionCount { get; set; }
+    /// <summary>Müəllimin hələ yoxlamadığı yazılı cavabların sayı. 0-dan böyükdürsə bal yekun deyil.</summary>
+    public int PendingCount { get; set; }
     public bool Passed { get; set; }
 
     public ICollection<ExamAnswer> Answers { get; set; } = new List<ExamAnswer>();
+
+    /// <summary>Yazılı cavabların şəkilləri.</summary>
+    public ICollection<ExamAnswerPhoto> Photos { get; set; } = new List<ExamAnswerPhoto>();
 
     public Certificate? Certificate { get; set; }
 }

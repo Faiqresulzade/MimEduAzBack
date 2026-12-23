@@ -15,7 +15,16 @@ public sealed record ExamImportQuestionDto(
     ExamQuestionKind Kind = ExamQuestionKind.Closed,
     /// <summary>Açıq sualın sənəddəki cavabı; yoxdursa null.</summary>
     string? CorrectAnswer = null,
-    bool OrderMatters = false);
+    bool OrderMatters = false,
+    /// <summary>Word faylındakı cədvəlin nömrəsi (<c>[CƏDVƏL 2]</c> → 2), varsa. Sayt onu şəklə çevirir.</summary>
+    int? TableNo = null,
+    /// <summary>Cədvəlin, qrafikin və ya şəklin səhifədəki yeri — sayt oradan kəsir.</summary>
+    ExamImportAreaDto? Area = null,
+    /// <summary>Yazılı sualın sənəddəki balı; yoxdursa null.</summary>
+    int? Points = null);
+
+/// <summary>Səhifə şəklindəki sahə: 0–1000 arası nisbi koordinatlar.</summary>
+public sealed record ExamImportAreaDto(int Page, int X0, int Y0, int X1, int Y1);
 
 public sealed record ExamImportDto(
     IReadOnlyList<ExamImportQuestionDto> Questions,

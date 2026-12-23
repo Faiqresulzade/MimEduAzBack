@@ -7,6 +7,7 @@ using MimeduAz.Application.Common.Mappings;
 using MimeduAz.Application.Common.Options;
 using MimeduAz.Contracts.Common;
 using MimeduAz.Contracts.Exams;
+using MimeduAz.Domain.Constants;
 using MimeduAz.Domain.Entities;
 using MimeduAz.Domain.Enums;
 
@@ -217,7 +218,7 @@ public sealed partial class ExamService : IExamService
     {
         var authorId = _currentUser.RequireUserId();
 
-        ValidateSections(request.Sections);
+        ValidateSections(request.Sections, request.TrainingId is not null);
 
         if (request.TrainingId is { } trainingId)
         {
@@ -348,7 +349,7 @@ public sealed partial class ExamService : IExamService
     {
         var exam = await LoadWithContentAsync(id, tracking: true, ct);
         RequireOwnership(exam);
-        ValidateSections(request.Sections);
+        ValidateSections(request.Sections, exam.TrainingId is not null);
 
         var attemptCount = await CountAttemptsAsync(id, ct);
 
@@ -423,6 +424,8 @@ public sealed partial class ExamService : IExamService
             _db.CartItems.RemoveRange(staleCartItems);
         }
 
+        var photos = await PhotoPathsAsync(p => p.Question!.Section!.ExamId == id, ct);
+
         // Sual şəkilləri bazadan sonra qalmasın deyə diskdən də silinir.
         var imagePaths = exam.Sections
             .SelectMany(s => s.Questions)
@@ -433,6 +436,7 @@ public sealed partial class ExamService : IExamService
         _db.Exams.Remove(exam);
         await _db.SaveChangesAsync(ct);
 
+        await DeletePhotoFilesAsync(photos, ct);
         foreach (var path in imagePaths)
         {
             try
@@ -500,6 +504,7 @@ public sealed partial class ExamService : IExamService
         if (exam.TrainingId is { } trainingId) await RequireTrainingFinishedAsync(trainingId, userId, ct);
 
         var existing = await _db.ExamAttempts
+            .Include(a => a.Photos)
             .FirstOrDefaultAsync(a => a.ExamId == examId && a.UserId == userId, ct);
 
         if (existing is not null)
@@ -569,6 +574,7 @@ public sealed partial class ExamService : IExamService
 
         var attempt = await _db.ExamAttempts
             .Include(a => a.Answers)
+            .Include(a => a.Photos)
             .FirstOrDefaultAsync(a => a.Id == attemptId, ct)
             ?? throw NotFoundException.For("Sınaq cəhdi", attemptId);
 
@@ -607,20 +613,17 @@ public sealed partial class ExamService : IExamService
             .ToDictionary(g => g.Key, g => g.Last());
 
         var questionIds = questions.Select(q => q.Id).ToHashSet();
-        var correctCount = 0;
+        var earnings = new List<(ExamQuestion, decimal?)>();
 
         foreach (var question in questions)
         {
             var sent = selections.GetValueOrDefault(question.Id);
             var closed = question.Kind == ExamQuestionKind.Closed;
             var selected = closed ? sent?.SelectedIndex : null;
-            var text = closed ? null : OpenAnswer.Clean(sent?.AnswerText);
-            var isCorrect = OpenAnswer.IsCorrect(question, selected, text);
-
-            if (isCorrect)
-            {
-                correctCount++;
-            }
+            var text = closed ? null : OpenAnswer.Clean(question.Kind, sent?.AnswerText);
+            var earned = ExamScore.Earned(
+                question, selected, text, given: null, attempt.Photos.Any(p => p.QuestionId == question.Id));
+            earnings.Add((question, earned));
 
             // Id əvvəlcədən dolu olduğu üçün açıq şəkildə DbSet-ə əlavə edilir;
             // yalnız kolleksiyaya atsaq EF onu "Modified" kimi izləyər.
@@ -630,7 +633,7 @@ public sealed partial class ExamService : IExamService
                 QuestionId = question.Id,
                 SelectedIndex = selected,
                 AnswerText = text,
-                IsCorrect = isCorrect
+                IsCorrect = earned == question.Points
             });
         }
 
@@ -643,16 +646,13 @@ public sealed partial class ExamService : IExamService
                 foreign.Count, attemptId);
         }
 
-        var scorePercent = questions.Count == 0
-            ? 0
-            : (int)Math.Round(correctCount * 100d / questions.Count, MidpointRounding.AwayFromZero);
+        var score = ExamScore.Of(earnings);
 
         attempt.Status = ExamAttemptStatus.Submitted;
         attempt.SubmittedAt = DateTime.UtcNow;
         attempt.QuestionCount = questions.Count;
-        attempt.CorrectCount = correctCount;
-        attempt.ScorePercent = scorePercent;
-        attempt.Passed = scorePercent >= exam.PassPercent;
+        Apply(attempt, exam, score);
+        if (score.PendingCount > 0) await NotifyAuthorOfPendingAsync(exam, ct);
 
         await _db.SaveChangesAsync(ct);
 
@@ -667,9 +667,88 @@ public sealed partial class ExamService : IExamService
 
         _logger.LogInformation(
             "Sınaq təhvil verildi. AttemptId: {AttemptId}, Nəticə: {Score}%, Keçdi: {Passed}",
-            attemptId, scorePercent, attempt.Passed);
+            attemptId, attempt.ScorePercent, attempt.Passed);
 
         return BuildResult(exam, attempt, certificateCode);
+    }
+
+    public async Task<ExamResultDto> GradeAttemptAsync(Guid attemptId, GradeExamRequest request, CancellationToken ct)
+    {
+        var attempt = await _db.ExamAttempts
+            .Include(a => a.Answers)
+            .Include(a => a.Photos)
+            .FirstOrDefaultAsync(a => a.Id == attemptId, ct)
+            ?? throw NotFoundException.For("Sınaq cəhdi", attemptId);
+
+        var exam = await LoadWithContentAsync(attempt.ExamId, tracking: false, ct);
+        RequireOwnership(exam);
+
+        if (attempt.Status != ExamAttemptStatus.Submitted)
+        {
+            throw new BadRequestException("Yalnız təhvil verilmiş sınağa bal vermək olar.");
+        }
+
+        // Sertifikatın üstündə faiz yazılıb — verildikdən sonra bal dəyişsə sənəd yalan olar.
+        if (await _db.Certificates.AnyAsync(c => c.ExamAttemptId == attemptId, ct))
+        {
+            throw new ConflictException("Bu nəticəyə sertifikat verilib, balı dəyişmək olmaz.");
+        }
+
+        var questions = Ordered(exam);
+        var grades = ReadGrades(request, questions);
+        var answers = attempt.Answers.ToDictionary(a => a.QuestionId);
+        foreach (var question in questions.Where(q => grades.ContainsKey(q.Id)))
+        {
+            // Boş qoyulan cavab onsuz da 0-dır.
+            if (answers.GetValueOrDefault(question.Id) is not { } answer) continue;
+            answer.Points = grades[question.Id];
+            answer.IsCorrect = EarnedBy(attempt, question) == question.Points;
+        }
+
+        var wasPending = attempt.PendingCount > 0;
+        Apply(attempt, exam, ExamScore.Of(questions.Select(q => (q, EarnedBy(attempt, q)))));
+
+        if (wasPending && attempt.PendingCount == 0)
+        {
+            _db.AddNotification(
+                attempt.UserId,
+                NotificationKinds.Exam,
+                "Sınağınız yoxlanıldı",
+                $"«{exam.Name}» sınağından nəticəniz: {attempt.ScorePercent}%.",
+                $"/sinaq-neticesi/{attempt.Id}");
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        var certificateCode = attempt.Passed
+            ? (await _certificates.IssueForExamAttemptAsync(attempt.Id, ct)).Code
+            : null;
+
+        return BuildResult(exam, attempt, certificateCode);
+    }
+
+    private static void Apply(ExamAttempt attempt, Exam exam, ExamScore score)
+    {
+        attempt.CorrectCount = score.CorrectCount;
+        attempt.PendingCount = score.PendingCount;
+        attempt.ScorePercent = score.Percent;
+        // Yoxlanmamış cavab varsa nəticə yekun deyil — sertifikat da gözləyir.
+        attempt.Passed = score.PendingCount == 0 && score.Percent >= exam.PassPercent;
+    }
+
+    /// <summary>Hər sınaq üçün bir oxunmamış bildiriş — çox iştirakçı olanda zəng dolmasın.</summary>
+    private async Task NotifyAuthorOfPendingAsync(Exam exam, CancellationToken ct)
+    {
+        var link = $"/panel/sinaqlarim/{exam.Id}?sinif=sayt";
+        if (await _db.UserNotifications.AnyAsync(
+                n => n.UserId == exam.AuthorId && n.Link == link && n.ReadAt == null, ct)) return;
+
+        _db.AddNotification(
+            exam.AuthorId,
+            NotificationKinds.Exam,
+            "Yazılı cavab yoxlanmalıdır",
+            $"«{exam.Name}» sınağında yazılı cavab var. Bal verəndən sonra iştirakçının yekun nəticəsi çıxacaq.",
+            link);
     }
 
     public async Task<ExamResultDto> GetResultAsync(Guid attemptId, CancellationToken ct)
@@ -679,6 +758,7 @@ public sealed partial class ExamService : IExamService
         var attempt = await _db.ExamAttempts
             .AsNoTracking()
             .Include(a => a.Answers)
+            .Include(a => a.Photos)
             .FirstOrDefaultAsync(a => a.Id == attemptId, ct)
             ?? throw NotFoundException.For("Sınaq cəhdi", attemptId);
 
@@ -969,7 +1049,9 @@ public sealed partial class ExamService : IExamService
                         q.Kind,
                         q.Kind == ExamQuestionKind.Closed ? null : OpenAnswer.Hint(q),
                         q.OrderMatters,
-                        q.Kind == ExamQuestionKind.Match ? OpenAnswer.MatchKeys(q) : null))
+                        q.Kind == ExamQuestionKind.Match ? OpenAnswer.MatchKeys(q) : null,
+                        q.Points,
+                        PhotoIds(attempt, q)))
                     .ToList()))
             .ToList();
 
@@ -1001,6 +1083,7 @@ public sealed partial class ExamService : IExamService
             .OrderBy(s => s.OrderIndex)
             .Select(s =>
             {
+                var score = ExamScore.Of(s.Questions.Select(q => (q, EarnedBy(attempt, q))));
                 var questions = s.Questions
                     .OrderBy(q => q.OrderIndex)
                     .Select(q =>
@@ -1017,21 +1100,22 @@ public sealed partial class ExamService : IExamService
                             answer?.IsCorrect ?? false,
                             q.Kind,
                             answer?.AnswerText,
-                            q.CorrectAnswer);
+                            q.CorrectAnswer,
+                            EarnedBy(attempt, q),
+                            q.Points,
+                            PhotoIds(attempt, q));
                     })
                     .ToList();
-
-                var correct = questions.Count(q => q.IsCorrect);
 
                 return new ExamSectionResultDto(
                     s.Id,
                     s.Subject,
-                    correct,
+                    score.CorrectCount,
                     questions.Count,
-                    questions.Count == 0
-                        ? 0
-                        : (int)Math.Round(correct * 100d / questions.Count, MidpointRounding.AwayFromZero),
-                    hideKey ? new List<ExamAnswerReviewDto>() : questions);
+                    score.Percent,
+                    hideKey ? new List<ExamAnswerReviewDto>() : questions,
+                    score.Points,
+                    score.MaxPoints);
             })
             .ToList();
 
@@ -1053,7 +1137,10 @@ public sealed partial class ExamService : IExamService
             sections,
             certificateCode,
             exam.TrainingId,
-            exam.TrainingId is null ? null : TrainingExamRules.RetryAt(attempt));
+            exam.TrainingId is null ? null : TrainingExamRules.RetryAt(attempt),
+            attempt.PendingCount,
+            sections.Sum(s => s.Points),
+            sections.Sum(s => s.MaxPoints));
     }
 
     private void BuildSections(Exam exam, List<CreateExamSectionRequest> requests)
@@ -1090,8 +1177,11 @@ public sealed partial class ExamService : IExamService
                     Options = open ? new List<string>() : questionRequest.Options.Select(o => o.Trim()).ToList(),
                     CorrectOptionIndex = open ? -1 : questionRequest.CorrectOptionIndex,
                     Kind = questionRequest.Kind,
-                    CorrectAnswer = open ? questionRequest.CorrectAnswer!.Trim() : null,
-                    AnswerHint = open && !string.IsNullOrWhiteSpace(questionRequest.AnswerHint)
+                    CorrectAnswer = open && !string.IsNullOrWhiteSpace(questionRequest.CorrectAnswer)
+                        ? questionRequest.CorrectAnswer.Trim()
+                        : null,
+                    Points = questionRequest.Points,
+                    AnswerHint = open && questionRequest.Kind != ExamQuestionKind.Written && !string.IsNullOrWhiteSpace(questionRequest.AnswerHint)
                         ? questionRequest.AnswerHint.Trim()
                         : null,
                     OrderMatters = questionRequest.Kind == ExamQuestionKind.Choice && questionRequest.OrderMatters
@@ -1100,7 +1190,7 @@ public sealed partial class ExamService : IExamService
         }
     }
 
-    private static void ValidateSections(List<CreateExamSectionRequest> sections)
+    private static void ValidateSections(List<CreateExamSectionRequest> sections, bool forTraining)
     {
         if (sections.Count == 0)
         {
@@ -1125,6 +1215,23 @@ public sealed partial class ExamService : IExamService
                         "questionText", "Sual ya mətn, ya da şəkil ehtiva etməlidir.");
                 }
 
+                if (question.Points is < 1 or > ExamScore.MaxQuestionPoints)
+                {
+                    throw new ValidationFailedException("points", $"Sualın balı 1–{ExamScore.MaxQuestionPoints} olmalıdır.");
+                }
+
+                if (question.Kind == ExamQuestionKind.Written)
+                {
+                    // Təlim sertifikatı imtahandan dərhal sonra verilir, müəllim yoxlamasını gözləmir.
+                    if (forTraining)
+                    {
+                        throw new ValidationFailedException("kind", "Təlimin imtahanında yazılı sual olmur: nəticə dərhal hesablanır.");
+                    }
+
+                    ValidateWritten(question);
+                    continue;
+                }
+
                 if (question.Kind != ExamQuestionKind.Closed)
                 {
                     ValidateOpen(question);
@@ -1143,6 +1250,14 @@ public sealed partial class ExamService : IExamService
                         "correctOptionIndex", "Düzgün variantın indeksi variant siyahısından kənardadır.");
                 }
             }
+        }
+    }
+
+    private static void ValidateWritten(CreateExamQuestionRequest question)
+    {
+        if (question.CorrectAnswer?.Trim().Length > OpenAnswer.MaxSampleLength)
+        {
+            throw new ValidationFailedException("correctAnswer", "Nümunə cavab çox uzundur.");
         }
     }
 

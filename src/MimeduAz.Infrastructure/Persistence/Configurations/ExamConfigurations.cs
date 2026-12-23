@@ -81,7 +81,8 @@ public sealed class ExamQuestionConfiguration : IEntityTypeConfiguration<ExamQue
 
         builder.Property(q => q.Kind).IsRequired().HasConversion<string>().HasMaxLength(20)
             .HasDefaultValue(ExamQuestionKind.Closed).HasSentinel(ExamQuestionKind.Closed);
-        builder.Property(q => q.CorrectAnswer).HasMaxLength(200);
+        builder.Property(q => q.CorrectAnswer).HasMaxLength(2000);
+        builder.Property(q => q.Points).HasDefaultValue(1).HasSentinel(1);
         builder.Property(q => q.AnswerHint).HasMaxLength(100);
 
         builder.HasMany(q => q.Answers)
@@ -124,10 +125,34 @@ public sealed class ExamAnswerConfiguration : IEntityTypeConfiguration<ExamAnswe
         builder.ToTable("exam_answers");
         builder.HasKey(a => a.Id);
 
-        builder.Property(a => a.AnswerText).HasMaxLength(200);
+        builder.Property(a => a.AnswerText).HasMaxLength(4000);
+        builder.Property(a => a.Points).HasPrecision(6, 2);
 
         // Eyni sual bir cəhddə yalnız bir dəfə cavablandırıla bilər.
         builder.HasIndex(a => new { a.AttemptId, a.QuestionId }).IsUnique();
+    }
+}
+
+public sealed class ExamAnswerPhotoConfiguration : IEntityTypeConfiguration<ExamAnswerPhoto>
+{
+    public void Configure(EntityTypeBuilder<ExamAnswerPhoto> builder)
+    {
+        builder.ToTable("exam_answer_photos");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Path).IsRequired().HasMaxLength(400);
+
+        builder.HasOne(p => p.Attempt)
+            .WithMany(a => a.Photos)
+            .HasForeignKey(p => p.AttemptId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(p => p.ClassAttempt)
+            .WithMany(a => a.Photos)
+            .HasForeignKey(p => p.ClassAttemptId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(p => p.Question)
+            .WithMany()
+            .HasForeignKey(p => p.QuestionId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -170,6 +195,7 @@ public sealed class ExamClassAttemptConfiguration : IEntityTypeConfiguration<Exa
         builder.Property(a => a.Status).IsConcurrencyToken().IsRequired().HasConversion<string>().HasMaxLength(20);
         builder.Property(a => a.Answers).HasColumnType("integer[]");
         builder.Property(a => a.TextAnswers).HasColumnType("text[]");
+        builder.Property(a => a.GivenPoints).HasColumnType("numeric[]");
         builder.HasIndex(a => a.Token).IsUnique();
         builder.HasIndex(a => new { a.ClassId, a.NameKey }).IsUnique();
     }

@@ -101,7 +101,10 @@ public sealed record ExamRunQuestionDto(
     string? AnswerHint = null,
     bool OrderMatters = false,
     /// <summary>Uyğunluqda sol bəndlər — hərəsi üçün bir xana. Cavab «1-a,c; 2-b» kimi göndərilir.</summary>
-    IReadOnlyList<string>? MatchKeys = null);
+    IReadOnlyList<string>? MatchKeys = null,
+    int MaxPoints = 1,
+    /// <summary>Yazılı cavaba artıq yüklənmiş şəkillər.</summary>
+    IReadOnlyList<Guid>? Photos = null);
 
 public sealed class SubmitExamRequest
 {
@@ -134,7 +137,9 @@ public sealed record ExamAttemptSummaryDto(
     DateTime StartedAt,
     DateTime ExpiresAt,
     DateTime? SubmittedAt,
-    string? CertificateCode);
+    string? CertificateCode,
+    /// <summary>Müəllimin hələ yoxlamadığı yazılı cavablar.</summary>
+    int PendingCount = 0);
 
 /// <summary>Sınaq bitdikdən sonrakı tam nəticə: fənn üzrə bal + cavab açarı.</summary>
 public sealed record ExamResultDto(
@@ -156,7 +161,11 @@ public sealed record ExamResultDto(
     /// <summary>Təlim imtahanıdırsa təlimin id-si. Keçməyənə cavab açarı (suallar) boş gəlir.</summary>
     Guid? TrainingId = null,
     /// <summary>Təlim imtahanını yenidən verə biləcəyi an (UTC).</summary>
-    DateTime? RetryAt = null);
+    DateTime? RetryAt = null,
+    /// <summary>0-dan böyükdürsə bal yekun deyil: bu qədər yazılı cavabı müəllim hələ yoxlamayıb.</summary>
+    int PendingCount = 0,
+    decimal Points = 0,
+    int MaxPoints = 0);
 
 /// <summary>Bir fənn bölməsi üzrə nəticə.</summary>
 public sealed record ExamSectionResultDto(
@@ -165,7 +174,9 @@ public sealed record ExamSectionResultDto(
     int CorrectCount,
     int QuestionCount,
     int ScorePercent,
-    IReadOnlyList<ExamAnswerReviewDto> Questions);
+    IReadOnlyList<ExamAnswerReviewDto> Questions,
+    decimal Points = 0,
+    int MaxPoints = 0);
 
 /// <summary>Nəticə ekranındakı sual təhlili — burada düzgün cavab AÇIQ göndərilir.</summary>
 public sealed record ExamAnswerReviewDto(
@@ -179,7 +190,14 @@ public sealed record ExamAnswerReviewDto(
     bool IsCorrect,
     ExamQuestionKind Kind = ExamQuestionKind.Closed,
     string? AnswerText = null,
-    string? CorrectAnswer = null);
+    string? CorrectAnswer = null,
+    /// <summary>Qazanılan bal; null — müəllim hələ yoxlamayıb.</summary>
+    decimal? Points = null,
+    int MaxPoints = 1,
+    /// <summary>Yazılı cavabın şəkilləri: <c>GET /exams/answer-photos/{id}</c>, sinif şagirdi üçün <c>GET /class-exams/attempts/{token}/photos/{id}</c>.</summary>
+    IReadOnlyList<Guid>? Photos = null);
+
+public sealed record ExamAnswerPhotoDto(Guid Id);
 
 // ---------------------------------------------------------------- Yaratma / redaktə
 
@@ -244,6 +262,23 @@ public sealed class CreateExamQuestionRequest
     public string? CorrectAnswer { get; set; }
     public string? AnswerHint { get; set; }
     public bool OrderMatters { get; set; }
+
+    /// <summary>Sualın balı (1–100). Göndərilməsə 1.</summary>
+    public int Points { get; set; } = 1;
+}
+
+/// <summary>Müəllimin yazılı cavablara verdiyi ballar. Göndərilməyən suallar dəyişmir.</summary>
+public sealed class GradeExamRequest
+{
+    public List<GradeExamAnswerRequest> Grades { get; set; } = new();
+}
+
+public sealed class GradeExamAnswerRequest
+{
+    public Guid QuestionId { get; set; }
+
+    /// <summary>0-dan sualın balına qədər; null — balı silir (yenidən yoxlanacaq).</summary>
+    public decimal? Points { get; set; }
 }
 
 /// <summary>Sınağın bütün bölmə və suallarını əvəz edir.</summary>
@@ -292,7 +327,8 @@ public sealed record ExamContentQuestionDto(
     ExamQuestionKind Kind = ExamQuestionKind.Closed,
     string? CorrectAnswer = null,
     string? AnswerHint = null,
-    bool OrderMatters = false);
+    bool OrderMatters = false,
+    int Points = 1);
 
 /// <summary>Sınağı işləyənlərin hamısı: hesabla işləyənlər və sinif kodu ilə işləyənlər.</summary>
 public sealed record ExamResultsDto(
@@ -321,7 +357,10 @@ public sealed record ExamResultRowDto(
     /// <summary>Sualların sırası ilə seçilmiş variant; -1 — cavabsız. Açıq sualda 0 — düz, 1 — səhv.</summary>
     IReadOnlyList<int> Answers,
     /// <summary>Açıq suallarda yazılan cavab, sualların sırası ilə; sınaqda açıq sual yoxdursa null.</summary>
-    IReadOnlyList<string>? Texts = null);
+    IReadOnlyList<string>? Texts = null,
+    int PendingCount = 0,
+    /// <summary>Yazılı və ya balı 1-dən çox sual varsa hər sualdan qazanılan bal (null — yoxlanmayıb), yoxdursa null.</summary>
+    IReadOnlyList<decimal?>? Points = null);
 
 public sealed record ExamQuestionStatDto(
     string Subject,
@@ -330,7 +369,8 @@ public sealed record ExamQuestionStatDto(
     /// <summary>Açıq sualda həmişə 0 (bax <see cref="ExamResultRowDto.Answers"/>).</summary>
     int CorrectOptionIndex,
     ExamQuestionKind Kind = ExamQuestionKind.Closed,
-    string? CorrectAnswer = null);
+    string? CorrectAnswer = null,
+    int MaxPoints = 1);
 
 public sealed record ExamClassDto(
     Guid Id,
@@ -383,4 +423,5 @@ public sealed record ClassFinishDto(
     int CorrectCount,
     int QuestionCount,
     /// <summary>Müəllim icazə veribsə düzgün cavablarla təhlil, yoxsa null.</summary>
-    ExamResultDto? Review);
+    ExamResultDto? Review,
+    int PendingCount = 0);

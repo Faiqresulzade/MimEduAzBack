@@ -210,3 +210,14 @@ Teacher/Admin. `multipart/form-data`: `images[]` (JPEG/PNG/WEBP, ən çox 8), `t
 
 `correctOptionIndex` — sənəddə açar yoxdursa `null`. `pictureNo` — `text`-dəki `[ŞƏKİL n]`. Heç nə saxlanmır.
 Sual tapılmasa 400, limit bitəndə 429. Limit `GET /ksq/ai/quota`-da `examImport` kimi gəlir.
+
+---
+
+## 12. Yazılı cavab və şəkil kəsmə (23.12.2026)
+
+- Sual tipi `kind: "Written"`, `points` (1–100), `correctAnswer` — nümunə cavab (istəyə bağlı). Cavab `answerText`-dədir (4000 simvola qədər).
+- `PUT /exams/class-attempts/{id}/grades`, `PUT /exams/attempts/{id}/grades` — `{ "grades": [{ "questionId": "…", "points": 1.5 }] }` → `ExamResultDto`. `points: null` balı silir.
+- Nəticələrdə yeni sahələr: `pendingCount` (yoxlanmamış yazılı cavablar), `points`, `maxPoints`; sual təhlilində `points: null` — yoxlanmayıb.
+- `POST /exams/ai/import`: yeni form sahəsi `written` (default `false`); cavabda `tableNo`, `area { page, x0, y0, x1, y1 }` (0–1000), `points`.
+- `points` bütün sual tiplərində işləyir (göndərilməsə 1).
+- Yazılı cavabın şəkli: `POST …/attempts/{id və ya token}/questions/{questionId}/photos` (multipart `file`) → `{ id }`, `DELETE …/photos/{photoId}`; `/exams` hesabla, `/class-exams` sinif kodu ilə. Baxış: `GET /exams/answer-photos/{photoId}` (sahibi və yoxlayan), `GET /class-exams/attempts/{token}/photos/{photoId}`. Siyahı: gedən sınaqda və nəticədə sualın `photos` sahəsi.

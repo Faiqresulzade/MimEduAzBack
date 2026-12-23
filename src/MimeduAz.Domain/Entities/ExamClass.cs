@@ -37,7 +37,7 @@ public class ExamClass
 }
 
 /// <summary>
-/// Hesabsız şagirdin cəhdi. Ad və cavablardan başqa heç nə saxlanılmır (uşaq məlumatı — minimum).
+/// Hesabsız şagirdin cəhdi. Ad və cavablardan (mətn, yazılı cavabın şəkli) başqa heç nə saxlanılmır (uşaq məlumatı — minimum).
 /// </summary>
 public class ExamClassAttempt
 {
@@ -68,7 +68,16 @@ public class ExamClassAttempt
     /// <summary>Açıq sualların cavabları, sualların sırası ilə; boş — cavabsız. Açıq sual yoxdursa null.</summary>
     public string[]? TextAnswers { get; set; }
 
+    /// <summary>Yazılı cavabların balı, sualların sırası ilə; -1 — yoxlanmayıb. Heç biri yoxlanmayıbsa null.</summary>
+    public decimal[]? GivenPoints { get; set; }
+
     public int CorrectCount { get; set; }
     public int QuestionCount { get; set; }
     public int ScorePercent { get; set; }
+
+    /// <summary>Müəllimin hələ yoxlamadığı yazılı cavabların sayı. 0-dan böyükdürsə bal yekun deyil.</summary>
+    public int PendingCount { get; set; }
+
+    /// <summary>Yazılı cavabların şəkilləri.</summary>
+    public ICollection<ExamAnswerPhoto> Photos { get; set; } = new List<ExamAnswerPhoto>();
 }

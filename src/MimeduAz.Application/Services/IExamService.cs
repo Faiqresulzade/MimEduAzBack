@@ -1,3 +1,4 @@
+using MimeduAz.Application.Common.Interfaces;
 using MimeduAz.Contracts.Common;
 using MimeduAz.Contracts.Exams;
 using MimeduAz.Domain.Enums;
@@ -57,6 +58,24 @@ public interface IExamService
     Task<ExamClassDto> UpdateClassAsync(Guid classId, SaveExamClassRequest request, CancellationToken ct);
     Task DeleteClassAsync(Guid classId, CancellationToken ct);
     Task<ExamResultDto> GetClassAttemptResultAsync(Guid attemptId, CancellationToken ct);
+
+    /// <summary>Sinif şagirdinin yazılı cavablarına bal verir (sinfi yaradan müəllim).</summary>
+    Task<ExamResultDto> GradeClassAttemptAsync(Guid attemptId, GradeExamRequest request, CancellationToken ct);
+
+    /// <summary>Hesabla işləyənin yazılı cavablarına bal verir (müəllif və admin). Yekunda sertifikat buradan verilir.</summary>
+    Task<ExamResultDto> GradeAttemptAsync(Guid attemptId, GradeExamRequest request, CancellationToken ct);
+
+    // Yazılı cavabın şəkilləri (sinif kodu ilə — açarla, hesabla — yalnız sahibi; yoxlayan müəllim yalnız baxır).
+    Task<ExamAnswerPhotoDto> AddClassPhotoAsync(Guid token, Guid questionId, ExamImageUpload image, CancellationToken ct);
+    Task RemoveClassPhotoAsync(Guid token, Guid photoId, CancellationToken ct);
+    Task<StoredFile> GetClassPhotoAsync(Guid token, Guid photoId, CancellationToken ct);
+    Task<ExamAnswerPhotoDto> AddAttemptPhotoAsync(Guid attemptId, Guid questionId, ExamImageUpload image, CancellationToken ct);
+    Task RemoveAttemptPhotoAsync(Guid attemptId, Guid photoId, CancellationToken ct);
+    Task<StoredFile> GetAnswerPhotoAsync(Guid photoId, CancellationToken ct);
+
+    /// <summary>Hesab silinəndə: istifadəçinin və siniflərindəki şagirdlərin cavab şəkillərinin faylları.</summary>
+    Task<IReadOnlyList<string>> GetPhotoPathsOfUserAsync(Guid userId, CancellationToken ct);
+    Task DeletePhotoFilesAsync(IReadOnlyList<string> paths, CancellationToken ct);
 
     /// <summary>Cəhdi silir — şagird eyni adla yenidən başlaya bilər.</summary>
     Task DeleteClassAttemptAsync(Guid attemptId, CancellationToken ct);

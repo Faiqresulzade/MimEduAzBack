@@ -20,5 +20,8 @@ public class ExamAnswer
     /// <summary>Açıq sualda yazılan cavab. Cavabsızdırsa null.</summary>
     public string? AnswerText { get; set; }
 
+    /// <summary>Yazılı cavaba müəllimin verdiyi bal. null — hələ yoxlanmayıb (və ya sual yazılı deyil).</summary>
+    public decimal? Points { get; set; }
+
     public bool IsCorrect { get; set; }
 }

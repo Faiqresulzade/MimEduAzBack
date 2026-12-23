@@ -47,7 +47,7 @@ public sealed partial class ExamService
                         .OrderBy(q => q.OrderIndex)
                         .Select(q => new ExamContentQuestionDto(
                             q.QuestionText, q.ImagePath, ImageUrl(q), q.Options, q.CorrectOptionIndex,
-                            q.Kind, q.CorrectAnswer, q.AnswerHint, q.OrderMatters))
+                            q.Kind, q.CorrectAnswer, q.AnswerHint, q.OrderMatters, q.Points))
                         .ToList()))
                 .ToList(),
             exam.TrainingId);
@@ -63,7 +63,7 @@ public sealed partial class ExamService
         var classNames = classes.ToDictionary(c => c.Id, c => c.Name);
 
         var classIds = classes.Select(c => c.Id).ToList();
-        var guests = await _db.ExamClassAttempts
+        var guests = await _db.ExamClassAttempts.Include(a => a.Photos)
             .Where(a => classIds.Contains(a.ClassId)).ToListAsync(ct);
 
         // Vaxtı bitib, amma göndərilməyib (telefon söndü, internet kəsildi) — saxlanmış cavablarla bağlanır.
@@ -72,18 +72,21 @@ public sealed partial class ExamService
         if (closed.Count > 0) await SaveAttemptAsync(ct);
 
         var hasOpen = questions.Any(q => q.Kind != ExamQuestionKind.Closed);
+        var hasPoints = questions.Any(q => q.Kind == ExamQuestionKind.Written || q.Points > 1);
         var rows = guests.Select(a => new ExamResultRowDto(
             a.Id, a.StudentName, a.ClassId, classNames[a.ClassId], a.Status,
             a.ScorePercent, a.CorrectCount, questions.Count,
-            a.Status != ExamAttemptStatus.InProgress && a.ScorePercent >= exam.PassPercent,
+            IsPassed(a, exam),
             a.StartedAt, a.SubmittedAt, Elapsed(a.StartedAt, a.SubmittedAt),
-            questions.Select((q, i) => Mark(q, IndexAt(a, i), TextAt(a, i))).ToList(),
-            hasOpen ? questions.Select((_, i) => TextAt(a, i) ?? string.Empty).ToList() : null)).ToList();
+            questions.Select((q, i) => Mark(q, IndexAt(a, i), TextAt(a, i, q), EarnedAt(a, i, q))).ToList(),
+            hasOpen ? questions.Select((q, i) => TextAt(a, i, q) ?? string.Empty).ToList() : null,
+            a.PendingCount,
+            hasPoints ? questions.Select((q, i) => EarnedAt(a, i, q)).ToList() : null)).ToList();
 
         // Saytdakı hesabı ilə işləyənlər sınağın müəllifinə aiddir, onu sinfinə verən müəllimə yox.
         var accounts = IsAuthorOrAdmin(exam)
             ? await _db.ExamAttempts.AsNoTracking()
-                .Include(a => a.User).Include(a => a.Answers)
+                .Include(a => a.User).Include(a => a.Answers).Include(a => a.Photos)
                 .Where(a => a.ExamId == id).ToListAsync(ct)
             : new List<ExamAttempt>();
 
@@ -96,8 +99,10 @@ public sealed partial class ExamService
                 overdue ? ExamAttemptStatus.Expired : a.Status,
                 a.ScorePercent, a.CorrectCount, questions.Count, a.Passed,
                 a.StartedAt, a.SubmittedAt, Elapsed(a.StartedAt, a.SubmittedAt),
-                questions.Select(q => given.GetValueOrDefault(q.Id) is { } x ? Mark(q, x.SelectedIndex, x.AnswerText) : -1).ToList(),
-                hasOpen ? questions.Select(q => given.GetValueOrDefault(q.Id)?.AnswerText ?? string.Empty).ToList() : null);
+                questions.Select(q => given.GetValueOrDefault(q.Id) is { } x ? Mark(q, x.SelectedIndex, x.AnswerText, EarnedBy(a, q)) : -1).ToList(),
+                hasOpen ? questions.Select(q => given.GetValueOrDefault(q.Id)?.AnswerText ?? string.Empty).ToList() : null,
+                a.PendingCount,
+                hasPoints ? questions.Select(q => EarnedBy(a, q)).ToList() : null);
         }));
 
         var counts = guests.GroupBy(a => a.ClassId).ToDictionary(g => g.Key, g => g.Count());
@@ -109,7 +114,7 @@ public sealed partial class ExamService
                 .SelectMany(s => s.Questions.OrderBy(q => q.OrderIndex)
                     .Select(q => new ExamQuestionStatDto(
                         s.Subject, q.QuestionText, ImageUrl(q),
-                        q.Kind == ExamQuestionKind.Closed ? q.CorrectOptionIndex : 0, q.Kind, q.CorrectAnswer)))
+                        q.Kind == ExamQuestionKind.Closed ? q.CorrectOptionIndex : 0, q.Kind, q.CorrectAnswer, q.Points)))
                 .ToList(),
             classes.Select(c => ToClassDto(c, counts.GetValueOrDefault(c.Id))).ToList());
     }
@@ -172,8 +177,11 @@ public sealed partial class ExamService
 
     public async Task DeleteClassAsync(Guid classId, CancellationToken ct)
     {
-        _db.ExamClasses.Remove(await LoadClassAsync(classId, ct));
+        var entity = await LoadClassAsync(classId, ct);
+        var photos = await PhotoPathsAsync(p => p.ClassAttempt!.ClassId == classId, ct);
+        _db.ExamClasses.Remove(entity);
         await _db.SaveChangesAsync(ct);
+        await DeletePhotoFilesAsync(photos, ct);
     }
 
     public async Task<ExamResultDto> GetClassAttemptResultAsync(Guid attemptId, CancellationToken ct)
@@ -188,11 +196,33 @@ public sealed partial class ExamService
         return BuildClassResult(exam, attempt);
     }
 
+    public async Task<ExamResultDto> GradeClassAttemptAsync(Guid attemptId, GradeExamRequest request, CancellationToken ct)
+    {
+        var (attempt, exam) = await LoadOwnedAttemptAsync(attemptId, ct);
+
+        if (attempt.Status == ExamAttemptStatus.InProgress)
+        {
+            throw new BadRequestException("Şagird sınağı hələ bitirməyib.");
+        }
+
+        var questions = Ordered(exam);
+        var grades = ReadGrades(request, questions);
+        attempt.GivenPoints = questions
+            .Select((q, i) => (grades.TryGetValue(q.Id, out var points) ? points : PointsAt(attempt, i)) ?? -1m)
+            .ToArray();
+        Score(attempt, questions);
+        await _db.SaveChangesAsync(ct);
+
+        return BuildClassResult(exam, attempt);
+    }
+
     public async Task DeleteClassAttemptAsync(Guid attemptId, CancellationToken ct)
     {
         var (attempt, _) = await LoadOwnedAttemptAsync(attemptId, ct);
+        var photos = attempt.Photos.Select(p => p.Path).ToList();
         _db.ExamClassAttempts.Remove(attempt);
         await _db.SaveChangesAsync(ct);
+        await DeletePhotoFilesAsync(photos, ct);
     }
 
     // ------------------------------------------------------------ Şagird (hesabsız)
@@ -346,33 +376,78 @@ public sealed partial class ExamService
             ? questions
                 .Select(q => q.Kind == ExamQuestionKind.Closed
                     ? string.Empty
-                    : OpenAnswer.Clean(sent.GetValueOrDefault(q.Id)?.AnswerText) ?? string.Empty)
+                    : OpenAnswer.Clean(q.Kind, sent.GetValueOrDefault(q.Id)?.AnswerText) ?? string.Empty)
                 .ToArray()
             : null;
     }
 
     private static int? IndexAt(ExamClassAttempt a, int i) => i < a.Answers.Length && a.Answers[i] >= 0 ? a.Answers[i] : null;
 
-    private static string? TextAt(ExamClassAttempt a, int i) =>
-        a.TextAnswers is { } texts && i < texts.Length ? OpenAnswer.Clean(texts[i]) : null;
+    private static string? TextAt(ExamClassAttempt a, int i, ExamQuestion q) =>
+        a.TextAnswers is { } texts && i < texts.Length ? OpenAnswer.Clean(q.Kind, texts[i]) : null;
 
-    /// <summary>Nəticə cədvəlinin işarəsi: qapalıda variantın yeri, açıqda 0 — düz, 1 — səhv, -1 — cavabsız.</summary>
-    private static int Mark(ExamQuestion q, int? index, string? text)
+    private static decimal? PointsAt(ExamClassAttempt a, int i) =>
+        a.GivenPoints is { } points && i < points.Length && points[i] >= 0 ? points[i] : null;
+
+    private static decimal? EarnedAt(ExamClassAttempt a, int i, ExamQuestion q) =>
+        ExamScore.Earned(q, IndexAt(a, i), TextAt(a, i, q), PointsAt(a, i), a.Photos.Any(p => p.QuestionId == q.Id));
+
+    private static decimal? EarnedBy(ExamAttempt a, ExamQuestion q)
+    {
+        var answer = a.Answers.FirstOrDefault(x => x.QuestionId == q.Id);
+        return ExamScore.Earned(
+            q, answer?.SelectedIndex, answer?.AnswerText, answer?.Points, a.Photos.Any(p => p.QuestionId == q.Id));
+    }
+
+    private static bool IsPassed(ExamClassAttempt a, Exam exam) =>
+        a.Status != ExamAttemptStatus.InProgress && a.PendingCount == 0 && a.ScorePercent >= exam.PassPercent;
+
+    /// <summary>Göndərilən balları yoxlayır: yalnız bu sınağın yazılı sualları, 0-dan sualın balına qədər.</summary>
+    private static Dictionary<Guid, decimal?> ReadGrades(GradeExamRequest request, IReadOnlyList<ExamQuestion> questions)
+    {
+        var written = questions.Where(q => q.Kind == ExamQuestionKind.Written).ToDictionary(q => q.Id);
+        var result = new Dictionary<Guid, decimal?>();
+
+        foreach (var grade in request.Grades)
+        {
+            if (!written.TryGetValue(grade.QuestionId, out var question))
+            {
+                throw new ValidationFailedException("grades", "Bal yalnız yazılı cavaba verilir.");
+            }
+
+            if (grade.Points is { } points && (points < 0 || points > question.Points))
+            {
+                throw new ValidationFailedException("grades", $"Bal 0 ilə {question.Points} arasında olmalıdır.");
+            }
+
+            result[question.Id] = grade.Points is { } value ? Math.Round(value, 2) : null;
+        }
+
+        return result;
+    }
+
+    /// <summary>Nəticə cədvəlinin işarəsi: qapalıda variantın yeri, açıqda 0 — düz, 1 — səhv və ya natamam, -1 — cavabsız və ya yoxlanmayıb.</summary>
+    private static int Mark(ExamQuestion q, int? index, string? text, decimal? earned)
     {
         if (q.Kind == ExamQuestionKind.Closed) return index ?? -1;
-        return text is null ? -1 : OpenAnswer.IsCorrect(q, null, text) ? 0 : 1;
+        if (earned is null || (text is null && earned == 0)) return -1;
+        return earned == q.Points ? 0 : 1;
     }
 
     private static void Grade(ExamClassAttempt attempt, List<ExamQuestion> questions, DateTime submittedAt)
     {
-        attempt.CorrectCount = questions
-            .Where((q, i) => OpenAnswer.IsCorrect(q, IndexAt(attempt, i), TextAt(attempt, i))).Count();
+        Score(attempt, questions);
         attempt.QuestionCount = questions.Count;
-        attempt.ScorePercent = questions.Count == 0
-            ? 0
-            : (int)Math.Round(attempt.CorrectCount * 100d / questions.Count, MidpointRounding.AwayFromZero);
         attempt.Status = ExamAttemptStatus.Submitted;
         attempt.SubmittedAt = submittedAt;
+    }
+
+    private static void Score(ExamClassAttempt attempt, List<ExamQuestion> questions)
+    {
+        var score = ExamScore.Of(questions.Select((q, i) => (q, EarnedAt(attempt, i, q))));
+        attempt.CorrectCount = score.CorrectCount;
+        attempt.PendingCount = score.PendingCount;
+        attempt.ScorePercent = score.Percent;
     }
 
     private static int Elapsed(DateTime start, DateTime? end) =>
@@ -464,7 +539,7 @@ public sealed partial class ExamService
 
     private async Task<(ExamClassAttempt, Exam)> LoadOwnedAttemptAsync(Guid attemptId, CancellationToken ct)
     {
-        var attempt = await _db.ExamClassAttempts.Include(a => a.Class).ThenInclude(c => c!.Exam)
+        var attempt = await _db.ExamClassAttempts.Include(a => a.Photos).Include(a => a.Class).ThenInclude(c => c!.Exam)
                           .FirstOrDefaultAsync(a => a.Id == attemptId, ct)
                       ?? throw NotFoundException.For("Sınaq cəhdi", attemptId);
         RequireClassOwner(attempt.Class!);
@@ -482,7 +557,7 @@ public sealed partial class ExamService
 
     private async Task<(ExamClassAttempt, Exam)> LoadByTokenAsync(Guid token, CancellationToken ct)
     {
-        var attempt = await _db.ExamClassAttempts.Include(a => a.Class).FirstOrDefaultAsync(a => a.Token == token, ct)
+        var attempt = await _db.ExamClassAttempts.Include(a => a.Photos).Include(a => a.Class).FirstOrDefaultAsync(a => a.Token == token, ct)
                       ?? throw new NotFoundException("Bu sınaq cəhdi tapılmadı.");
         return (attempt, await LoadWithContentAsync(attempt.Class!.ExamId, tracking: false, ct));
     }
@@ -507,9 +582,10 @@ public sealed partial class ExamService
                 ? null
                 : new ClassFinishDto(
                     attempt.ScorePercent, attempt.CorrectCount, attempt.QuestionCount,
-                    entity.ShowAnswers ? BuildClassResult(exam, attempt) : null),
+                    entity.ShowAnswers ? BuildClassResult(exam, attempt) : null,
+                    attempt.PendingCount),
             running
-                ? questions.Select((q, i) => (q.Id, Text: TextAt(attempt, i))).Where(x => x.Text is not null)
+                ? questions.Select((q, i) => (q.Id, Text: TextAt(attempt, i, q))).Where(x => x.Text is not null)
                     .ToDictionary(x => x.Id, x => x.Text!)
                 : new Dictionary<Guid, string>());
     }
@@ -532,13 +608,16 @@ public sealed partial class ExamService
             ScorePercent = a.ScorePercent,
             CorrectCount = a.CorrectCount,
             QuestionCount = a.QuestionCount,
-            Passed = a.Status != ExamAttemptStatus.InProgress && a.ScorePercent >= exam.PassPercent,
+            PendingCount = a.PendingCount,
+            Passed = IsPassed(a, exam),
+            Photos = a.Photos,
             Answers = questions.Select((q, i) => new ExamAnswer
             {
                 QuestionId = q.Id,
                 SelectedIndex = IndexAt(a, i),
-                AnswerText = TextAt(a, i),
-                IsCorrect = OpenAnswer.IsCorrect(q, IndexAt(a, i), TextAt(a, i))
+                AnswerText = TextAt(a, i, q),
+                Points = PointsAt(a, i),
+                IsCorrect = EarnedAt(a, i, q) == q.Points
             }).ToList()
         };
     }
