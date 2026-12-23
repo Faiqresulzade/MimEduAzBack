@@ -75,6 +75,7 @@ public sealed class ExamQuestionConfiguration : IEntityTypeConfiguration<ExamQue
         // LaTeX ifadələri uzun ola bildiyi üçün limit quiz suallarından genişdir.
         builder.Property(q => q.QuestionText).HasMaxLength(2000);
         builder.Property(q => q.ImagePath).HasMaxLength(400);
+        builder.Property(q => q.Passage).HasMaxLength(8000);
 
         // Variantlar Postgres-in doğma text[] massivində saxlanılır.
         builder.Property(q => q.Options).HasColumnType("text[]");

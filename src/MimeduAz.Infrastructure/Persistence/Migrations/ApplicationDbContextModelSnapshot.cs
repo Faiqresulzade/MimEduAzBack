@@ -914,6 +914,10 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Property<bool>("OrderMatters")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Passage")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
                     b.Property<int>("Points")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -945,6 +949,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("ExamId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("IsGraduation")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("OrderIndex")
                         .HasColumnType("integer");

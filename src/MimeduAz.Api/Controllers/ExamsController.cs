@@ -161,6 +161,7 @@ public sealed class ExamsController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<ExamImportDto>> AiImport(
         [FromForm] List<IFormFile>? images, [FromForm] string? text, [FromForm] bool written = false,
+        [FromForm] bool passages = false,
         CancellationToken ct = default)
     {
         var streams = new List<Stream>();
@@ -172,7 +173,7 @@ public sealed class ExamsController : ControllerBase
                 streams.Add(stream);
                 return new KsqUpload(stream, file.ContentType ?? string.Empty, file.Length);
             }).ToList();
-            return Ok(await _ai.ReadExamAsync(uploads, text, written, ct));
+            return Ok(await _ai.ReadExamAsync(uploads, text, written, passages, ct));
         }
         finally
         {

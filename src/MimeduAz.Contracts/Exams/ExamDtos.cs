@@ -28,7 +28,10 @@ public sealed record ExamDto(
     bool IsPrivate = false,
     string? RejectionReason = null,
     /// <summary>Təlimin yekun imtahanıdırsa təlimin id-si.</summary>
-    Guid? TrainingId = null);
+    Guid? TrainingId = null,
+    /// <summary>DİM sınağıdırsa ümumi ən yüksək bal, adi sınaqda null.</summary>
+    int? DimMax = null,
+    bool IsGraduation = false);
 
 /// <summary>Sınağın detalı — bölmələr və hər bölmədəki sual sayı. Sualların özü YOXDUR.</summary>
 public sealed record ExamDetailDto(
@@ -64,7 +67,9 @@ public sealed record ExamSectionSummaryDto(
     int OrderIndex,
     string Subject,
     int QuestionCount,
-    int? DimMax = null);
+    int? DimMax = null,
+    /// <summary>true — buraxılış (səhv düzü aparmır), false — qəbul bloku.</summary>
+    bool IsGraduation = false);
 
 // ---------------------------------------------------------------- Sınaq gedişi
 
@@ -82,7 +87,9 @@ public sealed record ExamRunDto(
     IReadOnlyList<ExamRunSectionDto> Sections,
     int QuestionCount,
     /// <summary>DİM qəbul sınağıdırsa ümumi ən yüksək bal (4 səhv qapalı cavab 1 düzü aparır).</summary>
-    int? DimMax = null);
+    int? DimMax = null,
+    /// <summary>true — buraxılış (səhv düzü aparmır), false — qəbul bloku.</summary>
+    bool IsGraduation = false);
 
 public sealed record ExamRunSectionDto(
     Guid Id,
@@ -107,7 +114,9 @@ public sealed record ExamRunQuestionDto(
     IReadOnlyList<string>? MatchKeys = null,
     int MaxPoints = 1,
     /// <summary>Yazılı cavaba artıq yüklənmiş şəkillər.</summary>
-    IReadOnlyList<Guid>? Photos = null);
+    IReadOnlyList<Guid>? Photos = null,
+    /// <summary>Ortaq mətn (oxu mətni); ardıcıl suallarda eynidirsə bir dəfə göstərilir.</summary>
+    string? Passage = null);
 
 public sealed class SubmitExamRequest
 {
@@ -172,7 +181,9 @@ public sealed record ExamResultDto(
     /// <summary>DİM sınağında ən yüksək bal; onda <c>points</c> DİM balıdır.</summary>
     int? DimMax = null,
     /// <summary>Səhv seçilən qapalı suallar (boş buraxılanlar yox).</summary>
-    int WrongCount = 0);
+    int WrongCount = 0,
+    /// <summary>true — buraxılış (səhv düzü aparmır), false — qəbul bloku.</summary>
+    bool IsGraduation = false);
 
 /// <summary>Bir fənn bölməsi üzrə nəticə.</summary>
 public sealed record ExamSectionResultDto(
@@ -185,7 +196,9 @@ public sealed record ExamSectionResultDto(
     decimal Points = 0,
     int MaxPoints = 0,
     int WrongCount = 0,
-    int? DimMax = null);
+    int? DimMax = null,
+    /// <summary>true — buraxılış (səhv düzü aparmır), false — qəbul bloku.</summary>
+    bool IsGraduation = false);
 
 /// <summary>Nəticə ekranındakı sual təhlili — burada düzgün cavab AÇIQ göndərilir.</summary>
 public sealed record ExamAnswerReviewDto(
@@ -204,7 +217,9 @@ public sealed record ExamAnswerReviewDto(
     decimal? Points = null,
     int MaxPoints = 1,
     /// <summary>Yazılı cavabın şəkilləri: <c>GET /exams/answer-photos/{id}</c>, sinif şagirdi üçün <c>GET /class-exams/attempts/{token}/photos/{id}</c>.</summary>
-    IReadOnlyList<Guid>? Photos = null);
+    IReadOnlyList<Guid>? Photos = null,
+    /// <summary>Ortaq mətn (oxu mətni); ardıcıl suallarda eynidirsə bir dəfə göstərilir.</summary>
+    string? Passage = null);
 
 public sealed record ExamAnswerPhotoDto(Guid Id);
 
@@ -252,6 +267,9 @@ public sealed class CreateExamSectionRequest
 
     /// <summary>DİM qəbul sınağı: fənnin ən yüksək balı, 100 və ya 150. Bütün bölmələrdə olmalıdır. null — adi sınaq.</summary>
     public int? DimMax { get; set; }
+
+    /// <summary>DİM buraxılış fənni (səhv düzü aparmır); onda <see cref="DimMax"/> 100-dür.</summary>
+    public bool IsGraduation { get; set; }
     public List<CreateExamQuestionRequest> Questions { get; set; } = new();
 }
 
@@ -259,6 +277,9 @@ public sealed class CreateExamQuestionRequest
 {
     /// <summary>Sual mətni. Sual tamamilə şəkildən ibarətdirsə boş buraxıla bilər.</summary>
     public string QuestionText { get; set; } = string.Empty;
+
+    /// <summary>Bir neçə suala aid ortaq mətn — hər sualda eyni yazılır.</summary>
+    public string? Passage { get; set; }
 
     /// <summary>
     /// <c>POST /exams/{id}/images</c> cavabındakı <c>imagePath</c> dəyəri.
@@ -329,7 +350,8 @@ public sealed record ExamContentDto(
     Guid? TrainingId = null);
 
 public sealed record ExamContentSectionDto(
-    string Subject, IReadOnlyList<ExamContentQuestionDto> Questions, int? DimMax = null);
+    string Subject, IReadOnlyList<ExamContentQuestionDto> Questions, int? DimMax = null,
+    bool IsGraduation = false);
 
 public sealed record ExamContentQuestionDto(
     string QuestionText,
@@ -341,7 +363,8 @@ public sealed record ExamContentQuestionDto(
     string? CorrectAnswer = null,
     string? AnswerHint = null,
     bool OrderMatters = false,
-    int Points = 1);
+    int Points = 1,
+    string? Passage = null);
 
 /// <summary>Sınağı işləyənlərin hamısı: hesabla işləyənlər və sinif kodu ilə işləyənlər.</summary>
 public sealed record ExamResultsDto(
@@ -352,7 +375,9 @@ public sealed record ExamResultsDto(
     IReadOnlyList<ExamResultRowDto> Rows,
     IReadOnlyList<ExamQuestionStatDto> Questions,
     IReadOnlyList<ExamClassDto> Classes,
-    int? DimMax = null);
+    int? DimMax = null,
+    /// <summary>true — buraxılış (səhv düzü aparmır), false — qəbul bloku.</summary>
+    bool IsGraduation = false);
 
 public sealed record ExamResultRowDto(
     Guid Id,
@@ -417,7 +442,9 @@ public sealed record ClassExamDto(
     int QuestionCount,
     int DurationMinutes,
     bool IsOpen,
-    int? DimMax = null);
+    int? DimMax = null,
+    /// <summary>true — buraxılış (səhv düzü aparmır), false — qəbul bloku.</summary>
+    bool IsGraduation = false);
 
 public sealed class StartClassExamRequest
 {
@@ -445,4 +472,6 @@ public sealed record ClassFinishDto(
     int PendingCount = 0,
     decimal? DimScore = null,
     int? DimMax = null,
-    int WrongCount = 0);
+    int WrongCount = 0,
+    /// <summary>true — buraxılış (səhv düzü aparmır), false — qəbul bloku.</summary>
+    bool IsGraduation = false);

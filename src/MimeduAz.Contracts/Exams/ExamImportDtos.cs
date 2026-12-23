@@ -21,7 +21,9 @@ public sealed record ExamImportQuestionDto(
     /// <summary>Cədvəlin, qrafikin və ya şəklin səhifədəki yeri — sayt oradan kəsir.</summary>
     ExamImportAreaDto? Area = null,
     /// <summary>Yazılı sualın sənəddəki balı; yoxdursa null.</summary>
-    int? Points = null);
+    int? Points = null,
+    /// <summary>Bir neçə suala aid ortaq mətn.</summary>
+    string? Passage = null);
 
 /// <summary>Səhifə şəklindəki sahə: 0–1000 arası nisbi koordinatlar.</summary>
 public sealed record ExamImportAreaDto(int Page, int X0, int Y0, int X1, int Y1);

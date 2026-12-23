@@ -1051,7 +1051,8 @@ public sealed partial class ExamService : IExamService
                         q.OrderMatters,
                         q.Kind == ExamQuestionKind.Match ? OpenAnswer.MatchKeys(q) : null,
                         q.Points,
-                        PhotoIds(attempt, q)))
+                        PhotoIds(attempt, q),
+                        q.Passage))
                     .ToList()))
             .ToList();
 
@@ -1067,7 +1068,8 @@ public sealed partial class ExamService : IExamService
             remaining,
             sections,
             sections.Sum(s => s.Questions.Count),
-            DimMaxOf(exam));
+            DimMaxOf(exam),
+            IsGraduation(exam));
     }
 
     private ExamResultDto BuildResult(Exam exam, ExamAttempt attempt, string? certificateCode)
@@ -1104,7 +1106,8 @@ public sealed partial class ExamService : IExamService
                             q.CorrectAnswer,
                             EarnedBy(attempt, q),
                             q.Points,
-                            PhotoIds(attempt, q));
+                            PhotoIds(attempt, q),
+                            q.Passage);
                     })
                     .ToList();
 
@@ -1145,7 +1148,8 @@ public sealed partial class ExamService : IExamService
             sections.Sum(s => s.Points),
             sections.Sum(s => s.MaxPoints),
             DimMaxOf(exam),
-            sections.Sum(s => s.WrongCount));
+            sections.Sum(s => s.WrongCount),
+            IsGraduation(exam));
     }
 
     private void BuildSections(Exam exam, List<CreateExamSectionRequest> requests)
@@ -1159,7 +1163,8 @@ public sealed partial class ExamService : IExamService
                 ExamId = exam.Id,
                 OrderIndex = sectionIndex++,
                 Subject = sectionRequest.Subject.Trim(),
-                DimMax = sectionRequest.DimMax
+                DimMax = sectionRequest.DimMax,
+                IsGraduation = sectionRequest.IsGraduation
             };
 
             // Id əvvəlcədən dolu olduğu üçün açıq şəkildə DbSet-ə əlavə edilir. Yalnız
@@ -1177,6 +1182,7 @@ public sealed partial class ExamService : IExamService
                     SectionId = section.Id,
                     OrderIndex = questionIndex++,
                     QuestionText = questionRequest.QuestionText.Trim(),
+                    Passage = string.IsNullOrWhiteSpace(questionRequest.Passage) ? null : questionRequest.Passage.Trim(),
                     ImagePath = string.IsNullOrWhiteSpace(questionRequest.ImagePath)
                         ? null
                         : questionRequest.ImagePath.Trim(),
@@ -1208,6 +1214,11 @@ public sealed partial class ExamService : IExamService
             && (forTraining || sections.Any(s => s.DimMax is not { } max || !DimScoring.IsValidMax(max))))
         {
             throw new ValidationFailedException("dimMax", "DİM sınağında hər fənn üçün 100 və ya 150 bal seçin.");
+        }
+
+        if (sections.Any(s => s.IsGraduation) && sections.Any(s => !s.IsGraduation || s.DimMax != 100))
+        {
+            throw new ValidationFailedException("isGraduation", "Buraxılış sınağında hər fənn 100 baldır.");
         }
 
         foreach (var section in sections)

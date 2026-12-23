@@ -22,6 +22,11 @@ public class ExamQuestion
     public string QuestionText { get; set; } = string.Empty;
 
     /// <summary>
+    /// Bir neçə suala aid ortaq mətn (oxu mətni, situasiya). Ardıcıl suallarda eynidirsə, ekranda bir dəfə göstərilir.
+    /// </summary>
+    public string? Passage { get; set; }
+
+    /// <summary>
     /// Sual şəklinin fayl saxlayıcısındakı nisbi yolu. Düstur, qrafik və cədvəl olan
     /// suallar üçün - müəllim şəkli yükləyir, variantlar A/B/C/D kimi qalır.
     /// </summary>

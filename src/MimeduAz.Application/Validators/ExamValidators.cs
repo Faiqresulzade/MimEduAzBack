@@ -95,6 +95,7 @@ public sealed class CreateExamQuestionRequestValidator : AbstractValidator<Creat
             .WithMessage("Sual ya mətn, ya da şəkil ehtiva etməlidir.");
 
         RuleFor(x => x.QuestionText).MaximumLength(2000);
+        RuleFor(x => x.Passage).MaximumLength(8000).WithMessage("Ortaq mətn 8000 simvoldan uzun ola bilməz.");
         RuleFor(x => x.ImagePath).MaximumLength(400);
 
         // Açıq sualın cavabını ExamService yoxlayır (OpenAnswer).

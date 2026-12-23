@@ -47,9 +47,10 @@ public sealed partial class ExamService
                         .OrderBy(q => q.OrderIndex)
                         .Select(q => new ExamContentQuestionDto(
                             q.QuestionText, q.ImagePath, ImageUrl(q), q.Options, q.CorrectOptionIndex,
-                            q.Kind, q.CorrectAnswer, q.AnswerHint, q.OrderMatters, q.Points))
+                            q.Kind, q.CorrectAnswer, q.AnswerHint, q.OrderMatters, q.Points, q.Passage))
                         .ToList(),
-                    s.DimMax))
+                    s.DimMax,
+                    s.IsGraduation))
                 .ToList(),
             exam.TrainingId);
     }
@@ -123,7 +124,8 @@ public sealed partial class ExamService
                         q.Kind == ExamQuestionKind.Closed ? q.CorrectOptionIndex : 0, q.Kind, q.CorrectAnswer, q.Points)))
                 .ToList(),
             classes.Select(c => ToClassDto(c, counts.GetValueOrDefault(c.Id))).ToList(),
-            dimMax);
+            dimMax,
+            IsGraduation(exam));
     }
 
     public async Task<IReadOnlyList<ExamClassDto>> GetClassesAsync(Guid examId, CancellationToken ct)
@@ -242,7 +244,7 @@ public sealed partial class ExamService
             entity.Code, exam.Name, exam.Subject, entity.Name,
             (entity.Owner ?? exam.Author)?.FullName ?? string.Empty,
             exam.Sections.Sum(s => s.Questions.Count), exam.DurationMinutes,
-            CanStart(entity, exam), DimMaxOf(exam));
+            CanStart(entity, exam), DimMaxOf(exam), IsGraduation(exam));
     }
 
     public async Task<ClassAttemptDto> StartClassExamAsync(string code, StartClassExamRequest request, CancellationToken ct)
@@ -471,6 +473,8 @@ public sealed partial class ExamService
     private static bool IsWrong(ExamQuestion q, int? selected, decimal? earned) =>
         q.Kind == ExamQuestionKind.Closed && selected is not null && earned == 0;
 
+    private static bool IsGraduation(Exam exam) => exam.Sections.Any(s => s.IsGraduation);
+
     private static int? DimMaxOf(Exam exam) => exam.Sections.Sum(s => s.DimMax ?? 0) is > 0 and var max ? max : null;
 
     private static void Score(ExamClassAttempt attempt, Exam exam)
@@ -617,7 +621,8 @@ public sealed partial class ExamService
                     attempt.PendingCount,
                     DimMaxOf(exam) is null ? null : ScoreOf(attempt, exam).Points,
                     DimMaxOf(exam),
-                    DimMaxOf(exam) is null ? 0 : ScoreOf(attempt, exam).WrongCount),
+                    DimMaxOf(exam) is null ? 0 : ScoreOf(attempt, exam).WrongCount,
+                    IsGraduation(exam)),
             running
                 ? questions.Select((q, i) => (q.Id, Text: TextAt(attempt, i, q))).Where(x => x.Text is not null)
                     .ToDictionary(x => x.Id, x => x.Text!)

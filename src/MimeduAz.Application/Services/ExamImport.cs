@@ -11,6 +11,7 @@ public static partial class ExamImport
     private const int MaxQuestions = 100;
     private const int MaxOptions = 5;
     private const int MaxText = 2000;
+    private const int MaxPassage = 8000;
 
     public static string BuildPrompt(int imageCount, bool hasText)
     {
@@ -26,12 +27,13 @@ public static partial class ExamImport
             - "mesele": no options, and the answer is ONE number (a calculation, a coefficient, a count).
             - "secim": no A-E options. Numbered statements or items are listed and the pupil writes the numbers of the right ones, or the right order of the items.
             - "uygunluq": the pupil matches the items of two lists (1, 2, 3 with a, b, c, d, e). The answer looks like 1-a,c; 2-b; 3-d.
-            - "yazili": the answer is a written solution, explanation, proof, reaction equation or free text ("izah edin", "əsaslandırın", "həllini yazın", "tənliyi yazın", situation tasks). A teacher will read and grade it. Sub-questions a), b), c) under ONE printed number stay together in one question; questions with their own numbers that share one situation text are separate questions, and the shared text is repeated in each.
+            - "yazili": the answer is a written solution, explanation, proof, reaction equation or free text ("izah edin", "əsaslandırın", "həllini yazın", "tənliyi yazın", situation tasks). A teacher will read and grade it. Sub-questions a), b), c) under ONE printed number stay together in one question; questions with their own numbers that share one situation text are separate questions.
             TABLES, GRAPHS, DIAGRAMS: never retype a data table into "sual" and never describe a graph in words. The site shows it as a picture cut from the document, so only report where it is:
             - Word text: put n of the table the pupil must read into "cedvelNo" and leave its rows out of "sual". A table used only for page layout (it holds the options, the two lists of a matching question, or the questions themselves) is not a picture: read its text normally and set "cedvelNo" to null.
             - Page images: set "sekil" true and give "yer": the page (1 = first image) and the box around the whole table, graph, diagram or picture that belongs to this question, with its axis labels, title and legend, but without the question text and without the options. If the options themselves are pictures, include them in the box and write the options as "A", "B", "C"... Coordinates are 0-1000 relative to the page width and height, from the top left corner. If one figure serves several questions, repeat its box in each of them.
             For each question:
-            - "sual": the question text without its number. Keep line breaks inside it as \n (numbered statements, both lists of a matching question, reaction chains). For "secim" and "uygunluq" every item with its number or letter must be here, one per line. Shared text or data that belongs to several questions ("1-3-cü suallar üçün mətn") must be repeated in each of them.
+            - "sual": the question text without its number. Keep line breaks inside it as \n (numbered statements, both lists of a matching question, reaction chains). For "secim" and "uygunluq" every item with its number or letter must be here, one per line. Text shared by several questions does not go here, see "metnNo".
+            - "metnNo": when several questions belong to ONE text (a reading passage, "1-3-cü suallar üçün mətn", a shared situation), write that text ONCE into the "metnler" list, complete and word for word with its title and line breaks, and put its place in the list (1 = first) here for every question that belongs to it. Otherwise null.
             - "variantlar": only for "qapali", otherwise []. The options in order, without the letters A) B) C) D) E). Between 2 and 5 options.
             - "cavab": only for "qapali", otherwise null. Index of the correct option (0 = A), ONLY if the document shows it: an answer key, or a mark that singles out one option (circle, tick, highlight, bold on exactly one option of this question). Otherwise null. NEVER solve the question yourself.
             - "acar": for the other types, otherwise null. The answer as text, ONLY if the document shows it (an answer key anywhere in it, also on the last page, or the answer written at the question): "12,5" for "mesele", "1,2,4" for "secim", "1-a,c; 2-b; 3-d" for "uygunluq", the model answer or grading criteria for "yazili". Otherwise null. NEVER work it out yourself.
@@ -46,18 +48,23 @@ public static partial class ExamImport
             If a question has two test variants (A and B versions of the whole test), take every question of both.
             Skip a question that is cut off or unreadable and mention its number in "qeyd".
             Reply with ONLY this compact JSON:
-            {"suallar":[{"tip": "qapali"|"mesele"|"secim"|"uygunluq"|"yazili", "sual": string, "variantlar": [string, ...], "cavab": number|null, "acar": string|null, "sira": boolean, "bal": number|null, "sekil": boolean, "sekilNo": number|null, "cedvelNo": number|null, "yer": {"seh": number, "x0": number, "y0": number, "x1": number, "y1": number}|null}], "qeyd": "short note in Azerbaijani, or empty string"}
+            {"metnler": [string, ...], "suallar":[{"tip": "qapali"|"mesele"|"secim"|"uygunluq"|"yazili", "sual": string, "metnNo": number|null, "variantlar": [string, ...], "cavab": number|null, "acar": string|null, "sira": boolean, "bal": number|null, "sekil": boolean, "sekilNo": number|null, "cedvelNo": number|null, "yer": {"seh": number, "x0": number, "y0": number, "x1": number, "y1": number}|null}], "qeyd": "short note in Azerbaijani, or empty string"}
             """;
     }
 
     /// <param name="includeWritten">false — yazılı suallar buraxılır və sayılır (köhnə tətbiqlər onları tanımır).</param>
     /// <param name="pageCount">Göndərilən səhifə şəkillərinin sayı — şəklin yeri yalnız bunların içində ola bilər.</param>
-    public static ExamImportDto Parse(string json, bool includeWritten = false, int pageCount = 0)
+    /// <param name="passages">false — ortaq mətn sualın əvvəlinə yazılır (köhnə tətbiqlər ayrıca sahəni tanımır).</param>
+    public static ExamImportDto Parse(string json, bool includeWritten = false, int pageCount = 0, bool passages = false)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         var questions = new List<ExamImportQuestionDto>();
         var skipped = 0;
+        var texts = root.TryGetProperty("metnler", out var shared) && shared.ValueKind == JsonValueKind.Array
+            ? shared.EnumerateArray()
+                .Select(x => x.ValueKind == JsonValueKind.String ? Clean(x.GetString()!, MaxPassage) : string.Empty).ToList()
+            : new List<string>();
 
         if (root.TryGetProperty("suallar", out var list) && list.ValueKind == JsonValueKind.Array)
         {
@@ -73,6 +80,15 @@ public static partial class ExamImport
                                  || (item.TryGetProperty("sekil", out var flag) && flag.ValueKind == JsonValueKind.True);
                 var text = Clean(Text(item, "sual"));
                 if (text.Length == 0 && !hasPicture) continue;
+
+                var passage = Int(item, "metnNo") is { } no && no >= 1 && no <= texts.Count && texts[no - 1].Length > 0
+                    ? texts[no - 1]
+                    : null;
+                if (passage is not null && !passages)
+                {
+                    text = Clean(passage + "\n\n" + text);
+                    passage = null;
+                }
 
                 var kind = Text(item, "tip") switch
                 {
@@ -96,7 +112,8 @@ public static partial class ExamImport
                         text, Array.Empty<string>(), null, hasPicture, picture, kind,
                         sample.Length > 0 ? sample : null,
                         TableNo: table, Area: area,
-                        Points: points is >= 1 and <= ExamScore.MaxQuestionPoints ? points : null));
+                        Points: points is >= 1 and <= ExamScore.MaxQuestionPoints ? points : null,
+                        Passage: passage));
                     continue;
                 }
 
@@ -111,7 +128,7 @@ public static partial class ExamImport
                                   && item.TryGetProperty("sira", out var order) && order.ValueKind == JsonValueKind.True;
                     questions.Add(new ExamImportQuestionDto(
                         text, Array.Empty<string>(), null, hasPicture, picture,
-                        kind, OpenAnswer.Error(kind, key) is null ? key : null, ordered, table, area));
+                        kind, OpenAnswer.Error(kind, key) is null ? key : null, ordered, table, area, Passage: passage));
                     continue;
                 }
 
@@ -133,7 +150,7 @@ public static partial class ExamImport
                 }
 
                 if (options.Count < 2) continue;
-                questions.Add(new ExamImportQuestionDto(text, options, correctIndex, hasPicture, picture, TableNo: table, Area: area));
+                questions.Add(new ExamImportQuestionDto(text, options, correctIndex, hasPicture, picture, TableNo: table, Area: area, Passage: passage));
             }
         }
 
@@ -141,10 +158,10 @@ public static partial class ExamImport
         return new ExamImportDto(questions, skipped, note.Length > 500 ? note[..500] : note);
     }
 
-    private static string Clean(string text)
+    private static string Clean(string text, int max = MaxText)
     {
         text = Marker().Replace(Formula().Replace(text, m => RestoreCommands(m.Value)), string.Empty).Trim();
-        return text.Length > MaxText ? text[..MaxText] : text;
+        return text.Length > max ? text[..max] : text;
     }
 
     /// <summary>Tək tərs xətlə yazılmış <c>\frac</c>, <c>\times</c> JSON-da idarə simvoluna çevrilir — formulda geri qaytarılır.</summary>

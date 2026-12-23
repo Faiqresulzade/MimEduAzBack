@@ -32,7 +32,7 @@ public interface IKsqAiService
     Task<string> ReadStandardsAsync(IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct);
 
     /// <summary>Hazır testin (səhifə şəkilləri və/və ya Word mətni) qapalı suallarını sınaq üçün oxuyur.</summary>
-    Task<ExamImportDto> ReadExamAsync(IReadOnlyList<KsqUpload> images, string? text, bool includeWritten, CancellationToken ct);
+    Task<ExamImportDto> ReadExamAsync(IReadOnlyList<KsqUpload> images, string? text, bool includeWritten, bool passages, CancellationToken ct);
 
     /// <summary>
     /// Təlimin yekun imtahanı üçün suallar yaradır: təlimin proqramından və (varsa) materialından. Yalnız admin.
@@ -156,7 +156,7 @@ public sealed class KsqAiService : IKsqAiService
             ct);
     }
 
-    public async Task<ExamImportDto> ReadExamAsync(IReadOnlyList<KsqUpload> images, string? text, bool includeWritten, CancellationToken ct)
+    public async Task<ExamImportDto> ReadExamAsync(IReadOnlyList<KsqUpload> images, string? text, bool includeWritten, bool passages, CancellationToken ct)
     {
         var cleanText = CleanText(text);
         var files = await ReadImagesAsync(images, allowEmpty: cleanText is not null, ct, _maxExamImages);
@@ -173,7 +173,7 @@ public sealed class KsqAiService : IKsqAiService
             async () =>
             {
                 // Sual tapılmasa xəta atılır — müəllimin aylıq limitindən getmir.
-                var result = ExamImport.Parse(await _client.CompleteJsonAsync(prompt, files, 24_000, 180, ct), includeWritten, files.Count);
+                var result = ExamImport.Parse(await _client.CompleteJsonAsync(prompt, files, 24_000, 180, ct), includeWritten, files.Count, passages);
                 return result.Questions.Count > 0
                     ? result
                     : throw new ValidationFailedException(

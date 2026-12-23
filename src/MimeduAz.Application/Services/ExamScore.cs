@@ -35,7 +35,8 @@ public sealed record ExamScore(int Percent, int CorrectCount, int PendingCount, 
 
         if (section.DimMax is { } dimMax)
         {
-            var relative = DimScoring.Relative(items.Select(x => (x.Question.Kind, x.Result.Earned ?? 0, x.Result.Wrong)).ToList());
+            var relative = DimScoring.Relative(
+                items.Select(x => (x.Question.Kind, x.Result.Earned ?? 0, x.Result.Wrong)).ToList(), section.IsGraduation);
             return new ExamScore(
                 Round(relative), correct, pending,
                 Math.Round(relative * dimMax / 100, 1, MidpointRounding.AwayFromZero), dimMax, wrong);
@@ -63,7 +64,8 @@ public sealed record ExamScore(int Percent, int CorrectCount, int PendingCount, 
 /// <summary>
 /// DİM qəbul imtahanının (II mərhələ) bal qaydası, fənn üzrə 22 qapalı + 5 kodlaşdırılan + 3 yazılı:
 /// NBq = (Dq − Yq/4)·100/33, mənfi olsa 0; NBa = (Dkod + 2·Dyazılı)·100/33; hər biri 0,1-ə qədər yuvarlaqlaşır.
-/// Fənnin balı = (NBq + NBa) × əmsal (1 və ya 1,5). Mənbə: dim.gov.az, «Balların hesablanma qaydası».
+/// Fənnin balı = (NBq + NBa) × əmsal (1 və ya 1,5).
+/// Buraxılışda (I mərhələ) səhv düzü aparmır: NB = (qapalı + kod + 2·yazılı)·100/xam bal. Mənbə: dim.gov.az, «Balların hesablanma qaydası».
 /// </summary>
 public static class DimScoring
 {
@@ -79,14 +81,16 @@ public static class DimScoring
     /// Nisbi bal, 0–100. Sualların sayı 30-luq formatdan fərqlidirsə, 33-ün yerinə onların xam balı götürülür —
     /// tam cavab yenə 100 olur.
     /// </summary>
-    public static decimal Relative(IReadOnlyCollection<(ExamQuestionKind Kind, decimal Earned, bool Wrong)> items)
+    public static decimal Relative(IReadOnlyCollection<(ExamQuestionKind Kind, decimal Earned, bool Wrong)> items, bool graduation)
     {
         var max = items.Sum(x => PointsOf(x.Kind));
         if (max == 0) return 0;
 
-        var closed = items.Where(x => x.Kind == ExamQuestionKind.Closed).Sum(x => x.Earned) - items.Count(x => x.Wrong) / 4m;
+        var closed = items.Where(x => x.Kind == ExamQuestionKind.Closed).Sum(x => x.Earned);
+        if (!graduation) closed -= items.Count(x => x.Wrong) / 4m;
         var open = items.Where(x => x.Kind != ExamQuestionKind.Closed)
             .Sum(x => x.Kind == ExamQuestionKind.Written ? Exact(x.Earned) : x.Earned);
+        if (graduation) return Scale(closed + open);
         return Math.Min(100, Scale(Math.Max(0, closed)) + Scale(open));
 
         decimal Scale(decimal raw) => Math.Round(raw * 100 / max, 1, MidpointRounding.AwayFromZero);

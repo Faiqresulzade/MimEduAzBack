@@ -44,7 +44,9 @@ public static class ExamMappings
             exam.ApprovedAt,
             exam.IsPrivate,
             context.IsAuthor || context.IsAdmin ? exam.RejectionReason : null,
-            exam.TrainingId);
+            exam.TrainingId,
+            exam.Sections.Sum(s => s.DimMax ?? 0) is > 0 and var dimMax ? dimMax : null,
+            exam.Sections.Any(s => s.IsGraduation));
     }
 
     public static ExamDetailDto ToDetailDto(
@@ -57,7 +59,7 @@ public static class ExamMappings
 
         var sections = exam.Sections
             .OrderBy(s => s.OrderIndex)
-            .Select(s => new ExamSectionSummaryDto(s.Id, s.OrderIndex, s.Subject, s.Questions.Count, s.DimMax))
+            .Select(s => new ExamSectionSummaryDto(s.Id, s.OrderIndex, s.Subject, s.Questions.Count, s.DimMax, s.IsGraduation))
             .ToList();
 
         return new ExamDetailDto(

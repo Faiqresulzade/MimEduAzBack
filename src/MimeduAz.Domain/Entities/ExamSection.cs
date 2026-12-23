@@ -21,5 +21,8 @@ public class ExamSection
     /// </summary>
     public int? DimMax { get; set; }
 
+    /// <summary>DİM buraxılış fənni: bal həmişə 100-lükdür, səhv düzü aparmır. false — qəbul (blok) və ya adi sınaq.</summary>
+    public bool IsGraduation { get; set; }
+
     public ICollection<ExamQuestion> Questions { get; set; } = new List<ExamQuestion>();
 }
