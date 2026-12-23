@@ -16,5 +16,10 @@ public class ExamSection
     /// <summary>Bölmənin fənni, məs. "Riyaziyyat".</summary>
     public string Subject { get; set; } = string.Empty;
 
+    /// <summary>
+    /// DİM qəbul sınağında fənnin ən yüksək balı: 100 (əmsal 1) və ya 150 (əmsal 1,5). null — adi sınaq.
+    /// </summary>
+    public int? DimMax { get; set; }
+
     public ICollection<ExamQuestion> Questions { get; set; } = new List<ExamQuestion>();
 }

@@ -221,3 +221,5 @@ Sual tapılmasa 400, limit bitəndə 429. Limit `GET /ksq/ai/quota`-da `examImpo
 - `POST /exams/ai/import`: yeni form sahəsi `written` (default `false`); cavabda `tableNo`, `area { page, x0, y0, x1, y1 }` (0–1000), `points`.
 - `points` bütün sual tiplərində işləyir (göndərilməsə 1).
 - Yazılı cavabın şəkli: `POST …/attempts/{id və ya token}/questions/{questionId}/photos` (multipart `file`) → `{ id }`, `DELETE …/photos/{photoId}`; `/exams` hesabla, `/class-exams` sinif kodu ilə. Baxış: `GET /exams/answer-photos/{photoId}` (sahibi və yoxlayan), `GET /class-exams/attempts/{token}/photos/{photoId}`. Siyahı: gedən sınaqda və nəticədə sualın `photos` sahəsi.
+
+- DİM qəbul sınağı: `sections[].dimMax` (100/150) — yaratma, `sections` və `content`-də. Nəticədə `dimMax`, `points` (DİM balı), `wrongCount`; sətirlərdə və sinif şagirdində `dimScore`. Sualların `points`-ini server özü qoyur (1, yazılı 2).

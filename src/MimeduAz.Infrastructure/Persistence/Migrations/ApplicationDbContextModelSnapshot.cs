@@ -940,6 +940,9 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("DimMax")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("ExamId")
                         .HasColumnType("uuid");
 

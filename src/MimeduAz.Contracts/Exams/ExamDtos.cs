@@ -63,7 +63,8 @@ public sealed record ExamSectionSummaryDto(
     Guid Id,
     int OrderIndex,
     string Subject,
-    int QuestionCount);
+    int QuestionCount,
+    int? DimMax = null);
 
 // ---------------------------------------------------------------- Sınaq gedişi
 
@@ -79,7 +80,9 @@ public sealed record ExamRunDto(
     /// <summary>Qalan saniyə — brauzerin saatı yanlışdırsa da düzgün başlanğıc nöqtəsi.</summary>
     int RemainingSeconds,
     IReadOnlyList<ExamRunSectionDto> Sections,
-    int QuestionCount);
+    int QuestionCount,
+    /// <summary>DİM qəbul sınağıdırsa ümumi ən yüksək bal (4 səhv qapalı cavab 1 düzü aparır).</summary>
+    int? DimMax = null);
 
 public sealed record ExamRunSectionDto(
     Guid Id,
@@ -165,7 +168,11 @@ public sealed record ExamResultDto(
     /// <summary>0-dan böyükdürsə bal yekun deyil: bu qədər yazılı cavabı müəllim hələ yoxlamayıb.</summary>
     int PendingCount = 0,
     decimal Points = 0,
-    int MaxPoints = 0);
+    int MaxPoints = 0,
+    /// <summary>DİM sınağında ən yüksək bal; onda <c>points</c> DİM balıdır.</summary>
+    int? DimMax = null,
+    /// <summary>Səhv seçilən qapalı suallar (boş buraxılanlar yox).</summary>
+    int WrongCount = 0);
 
 /// <summary>Bir fənn bölməsi üzrə nəticə.</summary>
 public sealed record ExamSectionResultDto(
@@ -176,7 +183,9 @@ public sealed record ExamSectionResultDto(
     int ScorePercent,
     IReadOnlyList<ExamAnswerReviewDto> Questions,
     decimal Points = 0,
-    int MaxPoints = 0);
+    int MaxPoints = 0,
+    int WrongCount = 0,
+    int? DimMax = null);
 
 /// <summary>Nəticə ekranındakı sual təhlili — burada düzgün cavab AÇIQ göndərilir.</summary>
 public sealed record ExamAnswerReviewDto(
@@ -240,6 +249,9 @@ public sealed class UpdateExamRequest
 public sealed class CreateExamSectionRequest
 {
     public string Subject { get; set; } = string.Empty;
+
+    /// <summary>DİM qəbul sınağı: fənnin ən yüksək balı, 100 və ya 150. Bütün bölmələrdə olmalıdır. null — adi sınaq.</summary>
+    public int? DimMax { get; set; }
     public List<CreateExamQuestionRequest> Questions { get; set; } = new();
 }
 
@@ -316,7 +328,8 @@ public sealed record ExamContentDto(
     IReadOnlyList<ExamContentSectionDto> Sections,
     Guid? TrainingId = null);
 
-public sealed record ExamContentSectionDto(string Subject, IReadOnlyList<ExamContentQuestionDto> Questions);
+public sealed record ExamContentSectionDto(
+    string Subject, IReadOnlyList<ExamContentQuestionDto> Questions, int? DimMax = null);
 
 public sealed record ExamContentQuestionDto(
     string QuestionText,
@@ -338,7 +351,8 @@ public sealed record ExamResultsDto(
     int QuestionCount,
     IReadOnlyList<ExamResultRowDto> Rows,
     IReadOnlyList<ExamQuestionStatDto> Questions,
-    IReadOnlyList<ExamClassDto> Classes);
+    IReadOnlyList<ExamClassDto> Classes,
+    int? DimMax = null);
 
 public sealed record ExamResultRowDto(
     Guid Id,
@@ -360,7 +374,10 @@ public sealed record ExamResultRowDto(
     IReadOnlyList<string>? Texts = null,
     int PendingCount = 0,
     /// <summary>Yazılı və ya balı 1-dən çox sual varsa hər sualdan qazanılan bal (null — yoxlanmayıb), yoxdursa null.</summary>
-    IReadOnlyList<decimal?>? Points = null);
+    IReadOnlyList<decimal?>? Points = null,
+    /// <summary>DİM sınağında balı, adi sınaqda null.</summary>
+    decimal? DimScore = null,
+    int WrongCount = 0);
 
 public sealed record ExamQuestionStatDto(
     string Subject,
@@ -399,7 +416,8 @@ public sealed record ClassExamDto(
     string TeacherName,
     int QuestionCount,
     int DurationMinutes,
-    bool IsOpen);
+    bool IsOpen,
+    int? DimMax = null);
 
 public sealed class StartClassExamRequest
 {
@@ -424,4 +442,7 @@ public sealed record ClassFinishDto(
     int QuestionCount,
     /// <summary>Müəllim icazə veribsə düzgün cavablarla təhlil, yoxsa null.</summary>
     ExamResultDto? Review,
-    int PendingCount = 0);
+    int PendingCount = 0,
+    decimal? DimScore = null,
+    int? DimMax = null,
+    int WrongCount = 0);

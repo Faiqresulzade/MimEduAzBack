@@ -57,7 +57,7 @@ public static class ExamMappings
 
         var sections = exam.Sections
             .OrderBy(s => s.OrderIndex)
-            .Select(s => new ExamSectionSummaryDto(s.Id, s.OrderIndex, s.Subject, s.Questions.Count))
+            .Select(s => new ExamSectionSummaryDto(s.Id, s.OrderIndex, s.Subject, s.Questions.Count, s.DimMax))
             .ToList();
 
         return new ExamDetailDto(

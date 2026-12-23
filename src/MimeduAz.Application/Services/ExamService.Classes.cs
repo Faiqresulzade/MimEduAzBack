@@ -48,7 +48,8 @@ public sealed partial class ExamService
                         .Select(q => new ExamContentQuestionDto(
                             q.QuestionText, q.ImagePath, ImageUrl(q), q.Options, q.CorrectOptionIndex,
                             q.Kind, q.CorrectAnswer, q.AnswerHint, q.OrderMatters, q.Points))
-                        .ToList()))
+                        .ToList(),
+                    s.DimMax))
                 .ToList(),
             exam.TrainingId);
     }
@@ -68,11 +69,12 @@ public sealed partial class ExamService
 
         // Vaxtı bitib, amma göndərilməyib (telefon söndü, internet kəsildi) — saxlanmış cavablarla bağlanır.
         var closed = guests.Where(IsOverdue).ToList();
-        foreach (var attempt in closed) Grade(attempt, questions, attempt.ExpiresAt);
+        foreach (var attempt in closed) Grade(attempt, exam, attempt.ExpiresAt);
         if (closed.Count > 0) await SaveAttemptAsync(ct);
 
         var hasOpen = questions.Any(q => q.Kind != ExamQuestionKind.Closed);
         var hasPoints = questions.Any(q => q.Kind == ExamQuestionKind.Written || q.Points > 1);
+        var dimMax = DimMaxOf(exam);
         var rows = guests.Select(a => new ExamResultRowDto(
             a.Id, a.StudentName, a.ClassId, classNames[a.ClassId], a.Status,
             a.ScorePercent, a.CorrectCount, questions.Count,
@@ -81,7 +83,9 @@ public sealed partial class ExamService
             questions.Select((q, i) => Mark(q, IndexAt(a, i), TextAt(a, i, q), EarnedAt(a, i, q))).ToList(),
             hasOpen ? questions.Select((q, i) => TextAt(a, i, q) ?? string.Empty).ToList() : null,
             a.PendingCount,
-            hasPoints ? questions.Select((q, i) => EarnedAt(a, i, q)).ToList() : null)).ToList();
+            hasPoints ? questions.Select((q, i) => EarnedAt(a, i, q)).ToList() : null,
+            dimMax is null ? null : ScoreOf(a, exam).Points,
+            dimMax is null ? 0 : ScoreOf(a, exam).WrongCount)).ToList();
 
         // Saytdakı hesabı ilə işləyənlər sınağın müəllifinə aiddir, onu sinfinə verən müəllimə yox.
         var accounts = IsAuthorOrAdmin(exam)
@@ -102,7 +106,9 @@ public sealed partial class ExamService
                 questions.Select(q => given.GetValueOrDefault(q.Id) is { } x ? Mark(q, x.SelectedIndex, x.AnswerText, EarnedBy(a, q)) : -1).ToList(),
                 hasOpen ? questions.Select(q => given.GetValueOrDefault(q.Id)?.AnswerText ?? string.Empty).ToList() : null,
                 a.PendingCount,
-                hasPoints ? questions.Select(q => EarnedBy(a, q)).ToList() : null);
+                hasPoints ? questions.Select(q => EarnedBy(a, q)).ToList() : null,
+                dimMax is null ? null : ScoreOf(a, exam).Points,
+                dimMax is null ? 0 : ScoreOf(a, exam).WrongCount);
         }));
 
         var counts = guests.GroupBy(a => a.ClassId).ToDictionary(g => g.Key, g => g.Count());
@@ -116,7 +122,8 @@ public sealed partial class ExamService
                         s.Subject, q.QuestionText, ImageUrl(q),
                         q.Kind == ExamQuestionKind.Closed ? q.CorrectOptionIndex : 0, q.Kind, q.CorrectAnswer, q.Points)))
                 .ToList(),
-            classes.Select(c => ToClassDto(c, counts.GetValueOrDefault(c.Id))).ToList());
+            classes.Select(c => ToClassDto(c, counts.GetValueOrDefault(c.Id))).ToList(),
+            dimMax);
     }
 
     public async Task<IReadOnlyList<ExamClassDto>> GetClassesAsync(Guid examId, CancellationToken ct)
@@ -210,7 +217,7 @@ public sealed partial class ExamService
         attempt.GivenPoints = questions
             .Select((q, i) => (grades.TryGetValue(q.Id, out var points) ? points : PointsAt(attempt, i)) ?? -1m)
             .ToArray();
-        Score(attempt, questions);
+        Score(attempt, exam);
         await _db.SaveChangesAsync(ct);
 
         return BuildClassResult(exam, attempt);
@@ -235,7 +242,7 @@ public sealed partial class ExamService
             entity.Code, exam.Name, exam.Subject, entity.Name,
             (entity.Owner ?? exam.Author)?.FullName ?? string.Empty,
             exam.Sections.Sum(s => s.Questions.Count), exam.DurationMinutes,
-            CanStart(entity, exam));
+            CanStart(entity, exam), DimMaxOf(exam));
     }
 
     public async Task<ClassAttemptDto> StartClassExamAsync(string code, StartClassExamRequest request, CancellationToken ct)
@@ -294,7 +301,7 @@ public sealed partial class ExamService
 
         if (IsOverdue(attempt))
         {
-            Grade(attempt, Ordered(exam), attempt.ExpiresAt);
+            Grade(attempt, exam, attempt.ExpiresAt);
             await SaveAttemptAsync(ct);
         }
 
@@ -322,7 +329,7 @@ public sealed partial class ExamService
 
             // Vaxt keçibsə yeni cavab qəbul olunmur, vaxtında saxlanmış cavablar qiymətləndirilir.
             if (!overdue) Collect(attempt, request, questions);
-            Grade(attempt, questions, overdue ? attempt.ExpiresAt : DateTime.UtcNow);
+            Grade(attempt, exam, overdue ? attempt.ExpiresAt : DateTime.UtcNow);
             if (!await SaveAttemptAsync(ct)) (attempt, exam) = await LoadByTokenAsync(token, ct);
         }
 
@@ -434,17 +441,41 @@ public sealed partial class ExamService
         return earned == q.Points ? 0 : 1;
     }
 
-    private static void Grade(ExamClassAttempt attempt, List<ExamQuestion> questions, DateTime submittedAt)
+    private static void Grade(ExamClassAttempt attempt, Exam exam, DateTime submittedAt)
     {
-        Score(attempt, questions);
-        attempt.QuestionCount = questions.Count;
+        Score(attempt, exam);
+        attempt.QuestionCount = exam.Sections.Sum(s => s.Questions.Count);
         attempt.Status = ExamAttemptStatus.Submitted;
         attempt.SubmittedAt = submittedAt;
     }
 
-    private static void Score(ExamClassAttempt attempt, List<ExamQuestion> questions)
+    private static ExamScore ScoreOf(ExamClassAttempt a, Exam exam)
     {
-        var score = ExamScore.Of(questions.Select((q, i) => (q, EarnedAt(attempt, i, q))));
+        var index = Ordered(exam).Select((q, i) => (q.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        return ExamScore.Of(exam, q =>
+        {
+            var earned = EarnedAt(a, index[q.Id], q);
+            return (earned, IsWrong(q, IndexAt(a, index[q.Id]), earned));
+        });
+    }
+
+    private static ExamScore ScoreOf(ExamAttempt a, Exam exam) => ExamScore.Of(exam, q => Outcome(a, q));
+
+    private static (decimal? Earned, bool Wrong) Outcome(ExamAttempt a, ExamQuestion q)
+    {
+        var earned = EarnedBy(a, q);
+        return (earned, IsWrong(q, a.Answers.FirstOrDefault(x => x.QuestionId == q.Id)?.SelectedIndex, earned));
+    }
+
+    /// <summary>DİM-də yalnız səhv seçilən qapalı sual bal aparır; boş buraxılan yox.</summary>
+    private static bool IsWrong(ExamQuestion q, int? selected, decimal? earned) =>
+        q.Kind == ExamQuestionKind.Closed && selected is not null && earned == 0;
+
+    private static int? DimMaxOf(Exam exam) => exam.Sections.Sum(s => s.DimMax ?? 0) is > 0 and var max ? max : null;
+
+    private static void Score(ExamClassAttempt attempt, Exam exam)
+    {
+        var score = ScoreOf(attempt, exam);
         attempt.CorrectCount = score.CorrectCount;
         attempt.PendingCount = score.PendingCount;
         attempt.ScorePercent = score.Percent;
@@ -583,7 +614,10 @@ public sealed partial class ExamService
                 : new ClassFinishDto(
                     attempt.ScorePercent, attempt.CorrectCount, attempt.QuestionCount,
                     entity.ShowAnswers ? BuildClassResult(exam, attempt) : null,
-                    attempt.PendingCount),
+                    attempt.PendingCount,
+                    DimMaxOf(exam) is null ? null : ScoreOf(attempt, exam).Points,
+                    DimMaxOf(exam),
+                    DimMaxOf(exam) is null ? 0 : ScoreOf(attempt, exam).WrongCount),
             running
                 ? questions.Select((q, i) => (q.Id, Text: TextAt(attempt, i, q))).Where(x => x.Text is not null)
                     .ToDictionary(x => x.Id, x => x.Text!)

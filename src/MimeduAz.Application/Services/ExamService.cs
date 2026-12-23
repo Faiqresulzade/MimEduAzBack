@@ -613,7 +613,7 @@ public sealed partial class ExamService : IExamService
             .ToDictionary(g => g.Key, g => g.Last());
 
         var questionIds = questions.Select(q => q.Id).ToHashSet();
-        var earnings = new List<(ExamQuestion, decimal?)>();
+        var outcomes = new Dictionary<Guid, (decimal?, bool)>();
 
         foreach (var question in questions)
         {
@@ -623,7 +623,7 @@ public sealed partial class ExamService : IExamService
             var text = closed ? null : OpenAnswer.Clean(question.Kind, sent?.AnswerText);
             var earned = ExamScore.Earned(
                 question, selected, text, given: null, attempt.Photos.Any(p => p.QuestionId == question.Id));
-            earnings.Add((question, earned));
+            outcomes[question.Id] = (earned, IsWrong(question, selected, earned));
 
             // Id əvvəlcədən dolu olduğu üçün açıq şəkildə DbSet-ə əlavə edilir;
             // yalnız kolleksiyaya atsaq EF onu "Modified" kimi izləyər.
@@ -646,7 +646,7 @@ public sealed partial class ExamService : IExamService
                 foreign.Count, attemptId);
         }
 
-        var score = ExamScore.Of(earnings);
+        var score = ExamScore.Of(exam, q => outcomes[q.Id]);
 
         attempt.Status = ExamAttemptStatus.Submitted;
         attempt.SubmittedAt = DateTime.UtcNow;
@@ -706,7 +706,7 @@ public sealed partial class ExamService : IExamService
         }
 
         var wasPending = attempt.PendingCount > 0;
-        Apply(attempt, exam, ExamScore.Of(questions.Select(q => (q, EarnedBy(attempt, q)))));
+        Apply(attempt, exam, ScoreOf(attempt, exam));
 
         if (wasPending && attempt.PendingCount == 0)
         {
@@ -1066,7 +1066,8 @@ public sealed partial class ExamService : IExamService
             attempt.ExpiresAt,
             remaining,
             sections,
-            sections.Sum(s => s.Questions.Count));
+            sections.Sum(s => s.Questions.Count),
+            DimMaxOf(exam));
     }
 
     private ExamResultDto BuildResult(Exam exam, ExamAttempt attempt, string? certificateCode)
@@ -1083,7 +1084,7 @@ public sealed partial class ExamService : IExamService
             .OrderBy(s => s.OrderIndex)
             .Select(s =>
             {
-                var score = ExamScore.Of(s.Questions.Select(q => (q, EarnedBy(attempt, q))));
+                var score = ExamScore.Of(s, q => Outcome(attempt, q));
                 var questions = s.Questions
                     .OrderBy(q => q.OrderIndex)
                     .Select(q =>
@@ -1115,7 +1116,9 @@ public sealed partial class ExamService : IExamService
                     score.Percent,
                     hideKey ? new List<ExamAnswerReviewDto>() : questions,
                     score.Points,
-                    score.MaxPoints);
+                    score.MaxPoints,
+                    score.WrongCount,
+                    s.DimMax);
             })
             .ToList();
 
@@ -1140,7 +1143,9 @@ public sealed partial class ExamService : IExamService
             exam.TrainingId is null ? null : TrainingExamRules.RetryAt(attempt),
             attempt.PendingCount,
             sections.Sum(s => s.Points),
-            sections.Sum(s => s.MaxPoints));
+            sections.Sum(s => s.MaxPoints),
+            DimMaxOf(exam),
+            sections.Sum(s => s.WrongCount));
     }
 
     private void BuildSections(Exam exam, List<CreateExamSectionRequest> requests)
@@ -1153,7 +1158,8 @@ public sealed partial class ExamService : IExamService
             {
                 ExamId = exam.Id,
                 OrderIndex = sectionIndex++,
-                Subject = sectionRequest.Subject.Trim()
+                Subject = sectionRequest.Subject.Trim(),
+                DimMax = sectionRequest.DimMax
             };
 
             // Id əvvəlcədən dolu olduğu üçün açıq şəkildə DbSet-ə əlavə edilir. Yalnız
@@ -1180,7 +1186,8 @@ public sealed partial class ExamService : IExamService
                     CorrectAnswer = open && !string.IsNullOrWhiteSpace(questionRequest.CorrectAnswer)
                         ? questionRequest.CorrectAnswer.Trim()
                         : null,
-                    Points = questionRequest.Points,
+                    // DİM sınağında sualın balı sabitdir.
+                    Points = section.DimMax is null ? questionRequest.Points : DimScoring.PointsOf(questionRequest.Kind),
                     AnswerHint = open && questionRequest.Kind != ExamQuestionKind.Written && !string.IsNullOrWhiteSpace(questionRequest.AnswerHint)
                         ? questionRequest.AnswerHint.Trim()
                         : null,
@@ -1195,6 +1202,12 @@ public sealed partial class ExamService : IExamService
         if (sections.Count == 0)
         {
             throw new ValidationFailedException("sections", "Sınaqda ən azı bir fənn bölməsi olmalıdır.");
+        }
+
+        if (sections.Any(s => s.DimMax is not null)
+            && (forTraining || sections.Any(s => s.DimMax is not { } max || !DimScoring.IsValidMax(max))))
+        {
+            throw new ValidationFailedException("dimMax", "DİM sınağında hər fənn üçün 100 və ya 150 bal seçin.");
         }
 
         foreach (var section in sections)
