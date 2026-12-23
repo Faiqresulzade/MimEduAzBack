@@ -20,7 +20,7 @@ public interface IFolderLibraryService
     Task<FolderLibraryDto> ListAsync(Guid folderId, string? parentId, CancellationToken ct);
     Task<FolderLibraryFile> DownloadAsync(Guid folderId, string fileId, string? format, CancellationToken ct);
 
-    FolderLibraryStatusDto Status();
+    Task<FolderLibraryStatusDto> StatusAsync(CancellationToken ct);
     Task<TraceResultDto> TraceFileAsync(byte[] content, string fileName, CancellationToken ct);
     Task<TraceResultDto> TraceTextAsync(string text, CancellationToken ct);
 }
@@ -94,7 +94,47 @@ public sealed partial class FolderLibraryService : IFolderLibraryService
         _logger = logger;
     }
 
-    public FolderLibraryStatusDto Status() => new(_drive.IsConfigured, _drive.ServiceAccountEmail);
+    public async Task<FolderLibraryStatusDto> StatusAsync(CancellationToken ct)
+    {
+        if (!_drive.IsConfigured)
+        {
+            return new FolderLibraryStatusDto(false, null,
+                _drive.ConfigProblem ?? "Serverdə Drive açarı yoxdur (Render: GoogleDrive__ServiceAccountJson).",
+                Array.Empty<FolderDriveCheckDto>());
+        }
+
+        var folders = await _db.TeacherFolders.AsNoTracking()
+            .OrderBy(f => f.Name)
+            .Select(f => new { f.Id, f.Name, f.DriveUrl })
+            .ToListAsync(ct);
+
+        var checks = new List<FolderDriveCheckDto>();
+        foreach (var f in folders)
+        {
+            var (ok, message) = await CheckAsync(f.DriveUrl, ct);
+            checks.Add(new FolderDriveCheckDto(f.Id, f.Name, ok, message));
+        }
+        return new FolderLibraryStatusDto(true, _drive.ServiceAccountEmail, null, checks);
+    }
+
+    private async Task<(bool Ok, string Message)> CheckAsync(string? driveUrl, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(driveUrl)) return (false, "Drive linki yazılmayıb.");
+        var id = DriveFolderId(driveUrl);
+        if (id is null) return (false, "Link Drive qovluğunun linki deyil.");
+        try
+        {
+            var item = await _drive.GetAsync(id, ct);
+            if (item is null) return (false, "Qovluq bu ünvanla hələ paylaşılmayıb.");
+            if (!item.IsFolder) return (false, "Link qovluğa yox, fayla aparır.");
+            var count = (await _drive.ListChildrenAsync(item.EffectiveId, ct)).Count;
+            return (true, count == 0 ? "Oxunur, amma boşdur." : $"Oxunur: içində {count} qovluq və fayl.");
+        }
+        catch (AppException ex)
+        {
+            return (false, ex.Message);
+        }
+    }
 
     public async Task<FolderLibraryDto> ListAsync(Guid folderId, string? parentId, CancellationToken ct)
     {

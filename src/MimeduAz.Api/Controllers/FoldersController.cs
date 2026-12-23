@@ -43,7 +43,8 @@ public sealed class FoldersController : ControllerBase
     /// <summary>Drive bağlantısı qurulubmu və qovluğu hansı e-poçtla paylaşmaq lazımdır.</summary>
     [HttpGet("admin/folders/library-status")]
     [Authorize(Roles = AppRoles.Admin)]
-    public ActionResult<FolderLibraryStatusDto> LibraryStatus() => Ok(_library.Status());
+    public async Task<ActionResult<FolderLibraryStatusDto>> LibraryStatus(CancellationToken ct) =>
+        Ok(await _library.StatusAsync(ct));
 
     /// <summary>Yayılmış sənədi yükləyib kimin nüsxəsi olduğunu tapır.</summary>
     [HttpPost("admin/folders/trace")]

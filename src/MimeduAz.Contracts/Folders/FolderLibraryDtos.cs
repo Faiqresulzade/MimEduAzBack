@@ -43,4 +43,12 @@ public sealed class TraceTextRequest
 }
 
 /// <summary>Admin üçün: Drive bağlantısının vəziyyəti və qovluğu kimlə paylaşmaq lazımdır.</summary>
-public sealed record FolderLibraryStatusDto(bool Configured, string? ServiceAccountEmail);
+public sealed record FolderLibraryStatusDto(
+    bool Configured,
+    string? ServiceAccountEmail,
+    /// <summary>Drive niyə bağlanmayıb (açar yoxdur, səhv köçürülüb). Bağlıdırsa null.</summary>
+    string? Problem,
+    IReadOnlyList<FolderDriveCheckDto> Folders);
+
+/// <summary>Bir müəllim qovluğunun Drive-da oxunub-oxunmadığı.</summary>
+public sealed record FolderDriveCheckDto(Guid FolderId, string Name, bool Ok, string Message);

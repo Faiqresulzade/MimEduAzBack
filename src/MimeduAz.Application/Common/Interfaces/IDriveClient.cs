@@ -27,6 +27,9 @@ public interface IDriveClient
 {
     bool IsConfigured { get; }
 
+    /// <summary>Açar qoyulub, amma oxunmayıbsa səbəbi (admin üçün). Açarın özü burada yazılmır.</summary>
+    string? ConfigProblem { get; }
+
     /// <summary>Qovluğu kimlə paylaşmaq lazımdır (xidmət hesabının e-poçtu).</summary>
     string? ServiceAccountEmail { get; }
 

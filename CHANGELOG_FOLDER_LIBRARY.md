@@ -35,12 +35,18 @@ sayt onu güzgü kimi göstərir (köçürmə yoxdur). Migration yoxdur.
 ## Endpoint-lər
 - `GET /api/v1/folders/{id}/library?parent=` → `FolderLibraryDto` (`Available=false` + mesaj: qoşulmayıb / Drive oxunmadı)
 - `GET /api/v1/folders/{id}/library/{fileId}/download?format=` → izli fayl
-- `GET /api/v1/admin/folders/library-status` → bağlıdırmı, xidmət hesabının e-poçtu
+- `GET /api/v1/admin/folders/library-status` → bağlıdırmı, xidmət hesabının e-poçtu, `problem` (açar yoxdur / səhv
+  köçürülüb), `folders[]` (hər qovluq oxunurmu, oxunmursa səbəbi) — admin panelində «Drive bağlantısını yoxla» düyməsi
 - `POST /api/v1/admin/folders/trace` (multipart `file`), `POST /api/v1/admin/folders/trace-text` `{text}` → `TraceResultDto`
 
 ## Qurulum (bir dəfə)
 1. Google Cloud (Google girişi üçün istifadə olunan layihə) → Drive API-ni aktiv et → Service account yarat →
    Keys → JSON açar endir.
-2. Render env: `GoogleDrive__ServiceAccountJson` = JSON-un tam mətni. İstəyə bağlı `GoogleDrive__TraceSecret`.
+2. Render env: `GoogleDrive__ServiceAccountJson` = JSON-un tam mətni (və ya onun base64 forması). İstəyə bağlı `GoogleDrive__TraceSecret`.
 3. Drive-da hər qovluğu xidmət hesabının e-poçtu ilə «Baxan» kimi paylaş (admin panelində e-poçt görünür).
+4. `/admin/qovluqlar` → «Drive bağlantısını yoxla»: Drive API söndürülübsə, açar səhvdirsə və ya qovluq
+   paylaşılmayıbsa səbəb orada yazılır (24.12.2026).
+
+**Vəziyyət (24.12.2026):** kod hazırdır, 1-2-ci addımlar edilməyib (Render proqramçıdadır), 3-cü addımı istifadəçi edəcək.
+
 Bağlantı yoxdursa bölmə müəllimlərə görünmür, yoxlama paneli işləyir.

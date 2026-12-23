@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using Google.Apis.Auth.OAuth2;
+using Google.Apis.Auth.OAuth2.Responses;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -39,23 +41,35 @@ public sealed class GoogleDriveClient : IDriveClient
         {
             try
             {
+                var json = NormalizeJson(_options.ServiceAccountJson!);
+                using var doc = JsonDocument.Parse(json);
+                var email = doc.RootElement.TryGetProperty("client_email", out var e) ? e.GetString() : null;
                 var credential = CredentialFactory
-                    .FromJson<ServiceAccountCredential>(_options.ServiceAccountJson!)
+                    .FromJson<ServiceAccountCredential>(json)
                     .ToGoogleCredential()
                     .CreateScoped("https://www.googleapis.com/auth/drive.readonly");
+                ServiceAccountEmail = email;
                 _token = credential;
-                using var doc = JsonDocument.Parse(_options.ServiceAccountJson!);
-                ServiceAccountEmail = doc.RootElement.TryGetProperty("client_email", out var e) ? e.GetString() : null;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "GoogleDrive:ServiceAccountJson oxunmadı — qovluq sənədləri söndürülüb.");
+                ConfigProblem = "Drive açarı serverdə var, amma oxunmur. JSON faylının mətni Render-ə bütöv " +
+                                "({ işarəsindən } işarəsinə qədər) köçürülməlidir.";
             }
         }
     }
 
     public bool IsConfigured => _token is not null;
     public string? ServiceAccountEmail { get; }
+    public string? ConfigProblem { get; }
+
+    /// <summary>Panelə yapışdırılan açar: JSON-un özü və ya (sətir problemi olmasın deyə) base64 forması.</summary>
+    private static string NormalizeJson(string raw)
+    {
+        var text = raw.Trim().TrimStart('\uFEFF');
+        return text.StartsWith('{') ? text : Encoding.UTF8.GetString(Convert.FromBase64String(text)).TrimStart('\uFEFF');
+    }
 
     public async Task<DriveItem?> GetAsync(string id, CancellationToken ct)
     {
@@ -64,7 +78,20 @@ public sealed class GoogleDriveClient : IDriveClient
         if (_cache.TryGetValue(key, out DriveItem? cached)) return cached;
 
         using var response = await SendAsync($"{Api}/{id}?fields={Fields}&supportsAllDrives=true", ct);
-        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden) return null;
+        if (response.StatusCode is HttpStatusCode.NotFound) return null;
+        if (response.StatusCode is HttpStatusCode.Forbidden)
+        {
+            // Drive API söndürülübsə də 403 gəlir — onu "paylaşılmayıb" ilə qarışdırmırıq.
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (body.Contains("accessNotConfigured", StringComparison.Ordinal) ||
+                body.Contains("SERVICE_DISABLED", StringComparison.Ordinal))
+            {
+                _logger.LogError("Google Cloud layihəsində Drive API aktiv deyil.");
+                throw ExternalServiceException.Unavailable("Google Cloud layihəsində Drive API aktiv edilməyib.");
+            }
+            if (body.Contains("ateLimitExceeded", StringComparison.Ordinal)) await EnsureOkAsync(response, ct);
+            return null;
+        }
         await EnsureOkAsync(response, ct);
 
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
@@ -147,7 +174,16 @@ public sealed class GoogleDriveClient : IDriveClient
         string url, CancellationToken ct, HttpCompletionOption option = HttpCompletionOption.ResponseContentRead)
     {
         if (_token is null) throw ExternalServiceException.Unavailable("Drive bağlantısı qurulmayıb.");
-        var token = await _token.GetAccessTokenForRequestAsync(cancellationToken: ct);
+        string token;
+        try
+        {
+            token = await _token.GetAccessTokenForRequestAsync(cancellationToken: ct);
+        }
+        catch (TokenResponseException ex)
+        {
+            _logger.LogError(ex, "Drive açarını Google qəbul etmədi.");
+            throw ExternalServiceException.Unavailable("Drive açarını Google qəbul etmədi: açar silinib və ya ləğv olunub.");
+        }
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         try
