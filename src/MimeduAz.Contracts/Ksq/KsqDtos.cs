@@ -45,6 +45,7 @@ public sealed class SaveKsqTestRequest
 /// <summary>
 /// Yoxlanmış kartın nəticəsi. Sahə adları KSQ alətinin orijinal qeyd formatı ilə eynidir:
 /// <c>id, test, testId, sinif, ad, variant, kod, cavablar, aciq, bal, max, sehv, ts</c>.
+/// Hazır nəticədə (müəllim yalnız səhv nömrələri yazıb) <c>cavablar</c> boş siyahıdır, düz/səhv <c>sehv</c>-dəndir.
 /// </summary>
 public sealed record KsqResultDto(
     Guid Id,
@@ -78,6 +79,13 @@ public sealed class SaveKsqResultRequest
     public string? Kod { get; set; }
     public List<string?> Cavablar { get; set; } = new();
     public List<decimal?> Aciq { get; set; } = new();
+
+    /// <summary>
+    /// Hazır nəticə: vərəqi müəllim özü yoxlayıb, hərfləri yox, yalnız səhv qapalı sualların nömrələrini yazır.
+    /// Boş siyahı — səhvi yoxdur; null — adi nəticə (<see cref="Cavablar"/> açarla tutuşdurulur).
+    /// Göndəriləndə açar tələb olunmur və <see cref="Cavablar"/> boş olmalıdır.
+    /// </summary>
+    public List<int>? Sehv { get; set; }
 }
 
 /// <summary>"Hamısını saxla" düyməsi üçün.</summary>

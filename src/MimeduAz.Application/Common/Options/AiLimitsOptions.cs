@@ -31,6 +31,9 @@ public sealed class AiLimitsOptions
     /// <summary>Hazır testdən sınaq suallarını oxumaq — ayda.</summary>
     public int ExamImportPerMonth { get; set; } = 5;
 
+    /// <summary>Sinfin hazır nəticə siyahısını şəkildən oxumaq — ayda. Yalnız konfiqurasiyadan dəyişir.</summary>
+    public int ClassResultsPerMonth { get; set; } = 20;
+
     /// <summary>Bir sınaq oxunuşuna ən çox neçə səhifə (şəkil).</summary>
     public int MaxExamImportImages { get; set; } = 8;
 

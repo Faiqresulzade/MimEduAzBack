@@ -31,6 +31,9 @@ public interface IKsqAiService
 
     Task<string> ReadStandardsAsync(IReadOnlyList<KsqUpload> images, string? text, CancellationToken ct);
 
+    /// <summary>Müəllimin yoxladığı sinif siyahısını (kim hansı sualı səhv edib) şəkildən oxuyur.</summary>
+    Task<string> ReadClassResultsAsync(IReadOnlyList<KsqUpload> images, int closedCount, int openCount, CancellationToken ct);
+
     /// <summary>Hazır testin (səhifə şəkilləri və/və ya Word mətni) qapalı suallarını sınaq üçün oxuyur.</summary>
     Task<ExamImportDto> ReadExamAsync(IReadOnlyList<KsqUpload> images, string? text, bool includeWritten, bool passages, CancellationToken ct);
 
@@ -153,6 +156,30 @@ public sealed class KsqAiService : IKsqAiService
             AiFeature.Standards,
             files.Count,
             () => _client.CompleteJsonAsync(prompt, files, 3_000, 90, ct),
+            ct);
+    }
+
+    public async Task<string> ReadClassResultsAsync(
+        IReadOnlyList<KsqUpload> images, int closedCount, int openCount, CancellationToken ct)
+    {
+        if (closedCount is < 1 or > KsqScoring.MaxClosed)
+        {
+            throw new ValidationFailedException("closedCount", $"Qapalı sual sayı 1-{KsqScoring.MaxClosed} aralığında olmalıdır.");
+        }
+
+        if (openCount is < 0 or > KsqScoring.MaxOpen)
+        {
+            throw new ValidationFailedException("openCount", $"Açıq sual sayı 0-{KsqScoring.MaxOpen} aralığında olmalıdır.");
+        }
+
+        var files = await ReadImagesAsync(images, allowEmpty: false, ct);
+
+        // 35-40 şagirdlik sinfin tam cədvəli uzun cavabdır.
+        return await _quota.RunAsync(
+            AiFeature.ClassResults,
+            files.Count,
+            () => _client.CompleteJsonAsync(
+                KsqAiPrompts.ClassResults(files.Count, closedCount, openCount), files, 12_000, 150, ct),
             ct);
     }
 

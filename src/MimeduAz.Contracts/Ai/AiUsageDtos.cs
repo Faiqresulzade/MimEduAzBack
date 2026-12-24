@@ -1,7 +1,7 @@
 namespace MimeduAz.Contracts.Ai;
 
 /// <summary>
-/// Bir AI funksiyası üzrə müəllimin limiti. Feature: card, openGrade, solve, keyExtract, criteria, standards, syllabus, examImport.
+/// Bir AI funksiyası üzrə müəllimin limiti. Feature: card, openGrade, solve, keyExtract, criteria, standards, syllabus, examImport, classResults.
 /// Period: month (hər ayın 1-də sıfırlanır), total (bir dəfəlik), none (limitsiz).
 /// </summary>
 public sealed record AiFeatureQuotaDto(

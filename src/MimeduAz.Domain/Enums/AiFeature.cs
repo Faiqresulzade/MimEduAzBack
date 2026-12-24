@@ -25,5 +25,8 @@ public enum AiFeature
     Syllabus = 7,
 
     /// <summary>Hazır testdən (Word, PDF, şəkil) sınaq suallarını oxumaq.</summary>
-    ExamImport = 8
+    ExamImport = 8,
+
+    /// <summary>Müəllimin özü yoxladığı sinif siyahısını (hazır nəticələri) şəkildən oxumaq.</summary>
+    ClassResults = 9
 }

@@ -139,3 +139,17 @@ Admin rolu müəllim limitlərinə tabe deyil, gündəlik ümumi limitə tabedir
 Hər AI düyməsinin yanında qalan say; limit bitəndə düymə bağlanır və izah yazılır. Açıq sual artıq
 avtomatik yoxlanmır — yalnız "AI ilə yoxla" basılanda. Kart limiti bitəndə şəkil AI-a getmir, cavablar əllə
 qeyd olunur; "Kartı əllə daxil et" düyməsi də var. Şəkillər 1600 px / JPEG 80%. Admin: `/admin/ai-xerci`.
+
+---
+
+## 8. Hazır nəticələri daxil etmək (24.12.2026)
+
+Vərəqləri özü yoxlayan müəllim sinfin nəticəsini birbaşa yazır (sayt: Nəticələr → «Hazır nəticələri daxil et»).
+Migration yoxdur.
+
+- `POST /ksq/results` və `/ksq/results/bulk`: yeni istəyə bağlı `sehv: number[]` — səhv qapalı sualların nömrələri
+  (`[]` — səhvi yoxdur). Göndəriləndə **açar tələb olunmur**, `cavablar` boş olmalıdır; bal serverdə hesablanır.
+- Belə nəticədə `cavablar` boş siyahıdır — hazır nəticənin əlaməti budur; düz/səhv `sehv`-dən götürülür.
+  `sehv` olmadan boş `cavablar` 400 qaytarır (köhnə tətbiq hazır nəticəni 0 balla əvəz etməsin).
+- `POST /ksq/ai/class-results`: `images[]`, `closedCount`, `openCount` — sinif siyahısını şəkildən oxuyur, saxlamır.
+  Limit: `AiLimits:ClassResultsPerMonth` (default 20, `classResults`), paneldən dəyişmir, əlavə vermək olar.

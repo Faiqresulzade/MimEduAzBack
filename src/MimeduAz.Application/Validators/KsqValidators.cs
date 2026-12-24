@@ -95,6 +95,13 @@ public sealed class SaveKsqResultRequestValidator : AbstractValidator<SaveKsqRes
         RuleForEach(x => x.Cavablar)
             .Must(SaveKsqTestRequestValidator.BeLetterOrNull)
             .WithMessage("Cavab A, B, C, D və ya E olmalıdır.");
+
+        RuleFor(x => x.Sehv)
+            .Must(list => list is null || list.Count <= KsqScoring.MaxClosed)
+            .WithMessage($"Ən çox {KsqScoring.MaxClosed} səhv sual ola bilər.");
+        RuleFor(x => x.Sehv)
+            .Must((request, list) => list is null || request.Cavablar.Count == 0)
+            .WithMessage("Ya cavab hərfləri, ya da səhv sualların nömrələri göndərilməlidir.");
     }
 }
 

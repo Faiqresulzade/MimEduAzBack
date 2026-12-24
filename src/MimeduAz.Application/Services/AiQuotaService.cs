@@ -41,7 +41,7 @@ public sealed class AiQuotaService : IAiQuotaService
     {
         AiFeature.Card, AiFeature.OpenGrade, AiFeature.Solve,
         AiFeature.KeyExtract, AiFeature.Criteria, AiFeature.Standards,
-        AiFeature.ExamImport
+        AiFeature.ExamImport, AiFeature.ClassResults
     };
 
     private readonly IApplicationDbContext _db;
@@ -89,6 +89,7 @@ public sealed class AiQuotaService : IAiQuotaService
         AiFeature.Standards => "standards",
         AiFeature.Syllabus => "syllabus",
         AiFeature.ExamImport => "examImport",
+        AiFeature.ClassResults => "classResults",
         _ => feature.ToString()
     };
 
@@ -102,6 +103,7 @@ public sealed class AiQuotaService : IAiQuotaService
         AiFeature.Standards => "Standartları oxuma",
         AiFeature.Syllabus => "Təlim proqramı (admin)",
         AiFeature.ExamImport => "Sınağı fayldan oxuma",
+        AiFeature.ClassResults => "Sinif siyahısını oxuma",
         _ => feature.ToString()
     };
 
@@ -115,6 +117,7 @@ public sealed class AiQuotaService : IAiQuotaService
         AiFeature.Criteria => (_limits.CriteriaPerMonth, true),
         AiFeature.Standards => (_limits.StandardsPerMonth, true),
         AiFeature.ExamImport => (_limits.ExamImportPerMonth, true),
+        AiFeature.ClassResults => (_limits.ClassResultsPerMonth, true),
         _ => null
     };
 

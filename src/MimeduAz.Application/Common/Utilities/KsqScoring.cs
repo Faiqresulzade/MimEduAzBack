@@ -52,6 +52,26 @@ public static class KsqScoring
         return new Score(bal, max, sehv);
     }
 
+    /// <summary>
+    /// Hazır nəticə: hərflər yoxdur, müəllim səhv qapalı sualların nömrələrini yazıb. Açar lazım deyil.
+    /// </summary>
+    public static Score ComputeFromWrong(
+        IReadOnlyList<int> closedPoints,
+        IReadOnlyList<int> openPoints,
+        IReadOnlyCollection<int> wrong,
+        IReadOnlyList<decimal> openScores)
+    {
+        var sehv = wrong.Distinct().OrderBy(n => n).ToList();
+        decimal bal = closedPoints.Where((_, i) => !sehv.Contains(i + 1)).Sum();
+
+        for (var j = 0; j < openPoints.Count; j++)
+        {
+            bal += Math.Clamp(j < openScores.Count ? openScores[j] : 0, 0, openPoints[j]);
+        }
+
+        return new Score(bal, closedPoints.Sum() + openPoints.Sum(), sehv);
+    }
+
     /// <summary>Variantın açarı yalnız bütün qapalı suallara cavab seçiləndə hazırdır.</summary>
     public static bool KeyReady(IReadOnlyList<string?> key, int closedCount) =>
         key.Count == closedCount && closedCount > 0 && key.All(k => k is not null);

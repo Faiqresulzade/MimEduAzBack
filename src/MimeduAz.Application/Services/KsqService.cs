@@ -273,26 +273,47 @@ public sealed class KsqService : IKsqService
         return profile.ToDto();
     }
 
-    /// <summary>Balı client-dən götürmür - açara görə yenidən hesablayır.</summary>
+    /// <summary>
+    /// Balı client-dən götürmür - açara görə (hazır nəticədə səhv sualların nömrələrinə görə) yenidən hesablayır.
+    /// </summary>
     private static KsqResult Build(Guid userId, KsqTest test, SaveKsqResultRequest request)
     {
         var variant = request.Variant.Trim().ToUpperInvariant();
         var key = variant == "B" ? test.KeyB : test.KeyA;
 
-        if (!KsqScoring.KeyReady(key, test.ClosedPoints.Count))
+        var closed = test.ClosedPoints.Count;
+        var manual = request.Sehv is not null;
+
+        if (manual)
+        {
+            if (request.Sehv!.Any(n => n < 1 || n > closed))
+            {
+                throw new BadRequestException($"Səhv sualın nömrəsi 1-{closed} aralığında olmalıdır.");
+            }
+        }
+        else if (!KsqScoring.KeyReady(key, closed))
         {
             throw new BadRequestException($"\"{test.Name}\" testinin {variant} variantının açarı hazır deyil.");
         }
+        else if (request.Cavablar.Count == 0)
+        {
+            // Hazır nəticəni bu formatı bilməyən köhnə tətbiq yenidən saxlasa, hamısı səhv sayılardı.
+            throw new BadRequestException(
+                "Bu nəticə əllə daxil edilib. Onu dəyişmək üçün mimedu.az saytından istifadə edin.");
+        }
 
-        var answers = KsqScoring.Normalize(
-            request.Cavablar.Select(KsqScoring.NormalizeLetter), test.ClosedPoints.Count, null);
+        var answers = manual
+            ? new List<string?>()
+            : KsqScoring.Normalize(request.Cavablar.Select(KsqScoring.NormalizeLetter), closed, null);
 
         var openScores = KsqScoring.Normalize<decimal?>(request.Aciq, test.OpenPoints.Count, null)
             .Select((value, j) => Math.Clamp(value ?? 0, 0, test.OpenPoints[j]))
             .ToList();
 
-        var score = KsqScoring.Compute(
-            test.ClosedPoints, test.OpenPoints, key, answers, openScores.Select(v => (decimal?)v).ToList());
+        var score = manual
+            ? KsqScoring.ComputeFromWrong(test.ClosedPoints, test.OpenPoints, request.Sehv!, openScores)
+            : KsqScoring.Compute(
+                test.ClosedPoints, test.OpenPoints, key, answers, openScores.Select(v => (decimal?)v).ToList());
 
         return new KsqResult
         {

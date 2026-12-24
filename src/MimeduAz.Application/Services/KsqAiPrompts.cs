@@ -99,5 +99,34 @@ public static class KsqAiPrompts
             """;
     }
 
+    public static string ClassResults(int imageCount, int closedCount, int openCount)
+    {
+        var total = closedCount + openCount;
+        var open = openCount == 0
+            ? "There are no open questions: \"aciq\" is always []."
+            : $"Open (written) questions are numbers {closedCount + 1}–{total}; the teacher writes POINTS for them, not right/wrong. "
+              + $"\"aciq\" has exactly {openCount} item(s), in order; null where no points are written.";
+
+        return $$"""
+            Below {{(imageCount > 1 ? $"are {imageCount} photos" : "is a photo")}} of a list or table in which a teacher in Azerbaijan recorded the results of a whole class for one test (KSQ). It may be handwritten, printed or a screenshot, in Azerbaijani or Russian.
+            The test has {{closedCount}} closed (multiple-choice) questions, numbers 1–{{closedCount}}. {{open}}
+            The list may show, for each student, ONE of these:
+            - the numbers of the questions answered WRONG (often titled "səhv", "ошибки") → fill "sehv";
+            - the numbers of the questions answered CORRECTLY ("düz", "düzgün", "верно") → fill "duz";
+            - a grid with + / − (or 1 / 0, ✓ / ✗) under every question number: + is correct, − is wrong, an empty cell or "0" is wrong → fill "sehv";
+            - the answer LETTERS A–E the student chose → fill "cavablar", in question order, exactly {{closedCount}} items, null for a blank.
+            Decide from the titles and marks which kind it is. If numbers are written next to the names and nothing says whether they are right or wrong, treat them as WRONG and say so in "qeyd".
+            Rules:
+            - Copy only what is written. Never solve questions, never guess, never invent a student, a number or a point.
+            - Expand ranges: "11–14" means 11, 12, 13, 14.
+            - "sehv" and "duz" hold only closed question numbers 1–{{closedCount}}.
+            - A student for whom it is written that there are no mistakes gets "sehv": []. If only a total score or a COUNT of correct answers is written (no question numbers), "sehv", "duz" and "cavablar" are all null.
+            - Every student in the list gets one item, in the same order, with the name copied as written.
+            - If a handwritten number could be read in two ways, put your best reading in the list and add to "supheli" {"n": that number, "ola_biler": the other possible number}. If it is unclear without a second reading, "ola_biler" is null.
+            Reply with ONLY this JSON:
+            {"sinif": string|null, "sagirdler": [{"ad": string|null, "variant": "A"|"B"|null, "sehv": [number]|null, "duz": [number]|null, "cavablar": ["A"|"B"|"C"|"D"|"E"|null]|null, "aciq": [number|null], "supheli": [{"n": number, "ola_biler": number|null}]}], "qeyd": "short note in Azerbaijani, or empty string"}
+            """;
+    }
+
     private static string Num(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

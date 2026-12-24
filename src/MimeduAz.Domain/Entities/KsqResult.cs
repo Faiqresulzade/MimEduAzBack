@@ -26,7 +26,10 @@ public class KsqResult
     /// <summary>Kartdakı şagird kodu (varsa).</summary>
     public string Kod { get; set; } = string.Empty;
 
-    /// <summary>Qapalı suallara verilmiş cavablar ("A".."E" və ya boş üçün null).</summary>
+    /// <summary>
+    /// Qapalı suallara verilmiş cavablar ("A".."E" və ya boş üçün null). Siyahı tam boşdursa bu, hazır nəticədir:
+    /// müəllim vərəqi özü yoxlayıb və yalnız <see cref="WrongQuestions"/> yazılıb.
+    /// </summary>
     public List<string?> Answers { get; set; } = new();
 
     /// <summary>Müəllimin açıq suallara verdiyi ballar.</summary>

@@ -174,6 +174,17 @@ public sealed class KsqController : ControllerBase
         [FromForm] List<IFormFile>? images, [FromForm] string? text, CancellationToken ct) =>
         await WithUploads(images, uploads => _ai.ReadStandardsAsync(uploads, text, ct));
 
+    /// <summary>
+    /// Müəllimin özü yoxladığı sinfin siyahısını (əl yazısı, çap, ekran şəkli) oxuyur: kim hansı sualı səhv edib.
+    /// Heç nə saxlanmır — müəllim yoxlayıb təsdiqləyir.
+    /// </summary>
+    [HttpPost("ai/class-results")]
+    [RequestSizeLimit(60 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> AiClassResults(
+        [FromForm] List<IFormFile>? images, [FromForm] int closedCount, [FromForm] int openCount, CancellationToken ct) =>
+        await WithUploads(images, uploads => _ai.ReadClassResultsAsync(uploads, closedCount, openCount, ct));
+
     private async Task<IActionResult> WithUploads(
         List<IFormFile>? images, Func<IReadOnlyList<KsqUpload>, Task<string>> run)
     {
