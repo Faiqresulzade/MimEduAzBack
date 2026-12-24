@@ -22,7 +22,13 @@ public sealed record AdminUserDto(
     int CertificateCount,
     DateTime CreatedAt,
     /// <summary>Məktəb şagirdi hesabı (məhdud giriş).</summary>
-    bool IsPupil = false);
+    bool IsPupil = false,
+    /// <summary>Adi sınaqlarını sata bilir.</summary>
+    bool ExamSalesAllowed = false,
+    /// <summary>Bu icazəni istəyib, hələ baxılmayıb.</summary>
+    DateTime? ExamSalesRequestedAt = null,
+    /// <summary>Diplomu təsdiqlənib.</summary>
+    bool IsVerified = false);
 
 public sealed class SetAccountTypeRequest
 {

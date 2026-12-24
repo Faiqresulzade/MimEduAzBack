@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<IFolderService, FolderService>();
         services.AddScoped<IFolderLibraryService, FolderLibraryService>();
         services.AddScoped<IUserNotificationService, UserNotificationService>();
+        services.AddScoped<IExamRightsService, ExamRightsService>();
         services.AddScoped<ITeacherVerificationService, TeacherVerificationService>();
 
         // Limit sayğacları bütün sorğular arasında paylaşılır.

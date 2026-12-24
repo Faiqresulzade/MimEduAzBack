@@ -191,6 +191,8 @@ public sealed class CartService : ICartService
             throw new BadRequestException("Pulsuz sınağa birbaşa başlaya bilərsiniz, səbətə əlavə etməyə ehtiyac yoxdur.");
         }
 
+        await _db.EnsureExamOnSaleAsync(exam, ct);
+
         if (exam.AuthorId == userId)
         {
             throw new BadRequestException("Öz sınağınızı satın ala bilməzsiniz.");

@@ -125,6 +125,9 @@ public sealed class OrderService : IOrderService
                     throw new BadRequestException("Səbətdəki sınaqlardan biri artıq mövcud deyil.");
                 }
 
+                // Səbətə atandan sonra sınaq gizlədilə və ya satışı dayandırıla bilər.
+                await _db.EnsureExamOnSaleAsync(exam, ct);
+
                 // Sınağı da müəllim yaradıb satır - resurslardakı kimi komissiya tutulur.
                 var examCommission = Math.Round(
                     item.Price * _commission.ExamPercent, 2, MidpointRounding.AwayFromZero);

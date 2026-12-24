@@ -162,6 +162,11 @@ public sealed class AdminService : IAdminService
             if (exam.IsPaid)
             {
                 await _db.EnsureAuthorCanSellAsync(exam.AuthorId, ct);
+                if (exam.Sections.Any(s => s.DimMax is not null)) throw new ConflictException(ExamSaleRules.DimIsFree);
+                if (!await _db.HasExamSalesAsync(exam.AuthorId, ct))
+                {
+                    throw new ConflictException("Müəllimin sınaq satışı icazəsi yoxdur. Əvvəlcə icazə verin və ya sınağı rədd edin.");
+                }
             }
 
             _db.AddNotification(
@@ -269,7 +274,10 @@ public sealed class AdminService : IAdminService
                 enrollmentCounts.GetValueOrDefault(u.Id),
                 certificateCounts.GetValueOrDefault(u.Id),
                 u.CreatedAt,
-                roles.Contains(AppRoles.Pupil) && !roles.Contains(AppRoles.Teacher) && !roles.Contains(AppRoles.Admin));
+                roles.Contains(AppRoles.Pupil) && !roles.Contains(AppRoles.Teacher) && !roles.Contains(AppRoles.Admin),
+                u.ExamSalesAllowedAt is not null,
+                u.ExamSalesRequestedAt,
+                u.TeacherVerifiedAt is not null);
         }).ToList();
     }
 

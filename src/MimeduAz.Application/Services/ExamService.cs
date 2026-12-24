@@ -230,7 +230,8 @@ public sealed partial class ExamService : IExamService
         if (request.IsPaid)
         {
             RequireNotPrivate(request.IsPrivate);
-            await _db.EnsureCanSellAsync(_currentUser, ct);
+            if (request.Sections.Any(s => s.DimMax is not null)) throw new BadRequestException(ExamSaleRules.DimIsFree);
+            await _db.EnsureCanSellExamsAsync(_currentUser, ct);
         }
 
         var exam = new Exam
@@ -281,10 +282,11 @@ public sealed partial class ExamService : IExamService
 
         var isPrivate = request.IsPrivate ?? exam.IsPrivate;
         if (request.IsPaid) RequireNotPrivate(isPrivate);
+        if (request.IsPaid && DimMaxOf(exam) is not null) throw new BadRequestException(ExamSaleRules.DimIsFree);
 
         if (request.IsPaid && !exam.IsPaid)
         {
-            await _db.EnsureCanSellAsync(_currentUser, ct);
+            await _db.EnsureCanSellExamsAsync(_currentUser, ct);
         }
 
         exam.Name = request.Name.Trim();
@@ -358,6 +360,17 @@ public sealed partial class ExamService : IExamService
         {
             throw new ConflictException(
                 $"Bu sınağı {attemptCount} nəfər verib, sualları dəyişmək olmaz. Yeni sınaq yaradın.");
+        }
+
+        if (exam.IsPaid && request.Sections.Any(s => s.DimMax is not null))
+        {
+            if (await _db.OrderItems.AnyAsync(oi => oi.ItemType == CatalogItemType.Exam && oi.ItemId == id, ct))
+            {
+                throw new ConflictException("Bu sınağı alanlar var, onu blok və ya buraxılış sınağına çevirmək olmaz. Nüsxəsini çıxarın.");
+            }
+
+            exam.IsPaid = false;
+            exam.Price = 0m;
         }
 
         var oldSections = exam.Sections.ToList();

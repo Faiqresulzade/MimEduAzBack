@@ -201,3 +201,17 @@ public sealed class ExamClassAttemptConfiguration : IEntityTypeConfiguration<Exa
         builder.HasIndex(a => new { a.ClassId, a.NameKey }).IsUnique();
     }
 }
+
+public sealed class ExamReportConfiguration : IEntityTypeConfiguration<ExamReport>
+{
+    public void Configure(EntityTypeBuilder<ExamReport> builder)
+    {
+        builder.ToTable("exam_reports");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Text).IsRequired().HasMaxLength(1000);
+
+        builder.HasOne(r => r.Exam).WithMany().HasForeignKey(r => r.ExamId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(r => r.ResolvedAt);
+    }
+}

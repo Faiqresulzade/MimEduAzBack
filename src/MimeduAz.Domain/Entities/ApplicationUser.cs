@@ -22,6 +22,12 @@ public class ApplicationUser : IdentityUser<Guid>
     /// <summary>İxtisası admin tərəfindən təsdiqlənən an. null — təsdiqlənməyib.</summary>
     public DateTime? TeacherVerifiedAt { get; set; }
 
+    /// <summary>Admin adi sınaqların satışına icazə verən an. null — sınaqları yalnız pulsuz paylaşır.</summary>
+    public DateTime? ExamSalesAllowedAt { get; set; }
+
+    /// <summary>Müəllim bu icazəni istəyib, admin hələ baxmayıb.</summary>
+    public DateTime? ExamSalesRequestedAt { get; set; }
+
     public ICollection<Resource> Resources { get; set; } = new List<Resource>();
     public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();
     public ICollection<Certificate> Certificates { get; set; } = new List<Certificate>();

@@ -101,6 +101,31 @@ public sealed class AdminController : ControllerBase
         Guid id, RejectExamRequest? request, CancellationToken ct) =>
         Ok(await _admin.RejectExamAsync(id, request ?? new RejectExamRequest(), ct));
 
+    /// <summary>Sınağın mənbəyi: başqa müəllimlərin sınaqları ilə üst-üstə düşən suallar.</summary>
+    [HttpGet("exams/{id:guid}/origin")]
+    public async Task<ActionResult<ExamOriginDto>> ExamOrigin(
+        Guid id, [FromServices] IExamRightsService rights, CancellationToken ct) => Ok(await rights.GetOriginAsync(id, ct));
+
+    /// <summary>Baxılmamış şikayətlər.</summary>
+    [HttpGet("exam-reports")]
+    public async Task<ActionResult<IReadOnlyList<ExamReportDto>>> ExamReports(
+        [FromServices] IExamRightsService rights, CancellationToken ct) => Ok(await rights.GetOpenReportsAsync(ct));
+
+    /// <summary>Şikayəti bağlayır; <c>hide=true</c> — sınaq kataloqdan çıxarılır.</summary>
+    [HttpPost("exam-reports/{id:guid}/resolve")]
+    public async Task<IActionResult> ResolveExamReport(
+        Guid id, [FromServices] IExamRightsService rights, [FromQuery] bool hide = false, CancellationToken ct = default)
+    {
+        await rights.ResolveReportAsync(id, hide, ct);
+        return NoContent();
+    }
+
+    /// <summary>Müəllimə adi sınaqları satmaq icazəsi verir və ya geri alır.</summary>
+    [HttpPut("users/{id:guid}/exam-sales")]
+    public async Task<ActionResult<ExamSalePermissionDto>> SetExamSales(
+        Guid id, SetExamSalesRequest request, [FromServices] IExamRightsService rights, CancellationToken ct) =>
+        Ok(await rights.SetPermissionAsync(id, request.Allowed, ct));
+
     /// <summary>Bütün istifadəçilər və onların statistikası.</summary>
     [HttpGet("users")]
     [ProducesResponseType(typeof(IReadOnlyList<AdminUserDto>), StatusCodes.Status200OK)]

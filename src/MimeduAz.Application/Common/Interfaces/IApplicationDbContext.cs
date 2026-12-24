@@ -35,6 +35,7 @@ public interface IApplicationDbContext
     DbSet<ExamAttempt> ExamAttempts { get; }
     DbSet<ExamAnswer> ExamAnswers { get; }
     DbSet<ExamAnswerPhoto> ExamAnswerPhotos { get; }
+    DbSet<ExamReport> ExamReports { get; }
     DbSet<ExamClass> ExamClasses { get; }
     DbSet<ExamClassAttempt> ExamClassAttempts { get; }
     DbSet<Certificate> Certificates { get; }

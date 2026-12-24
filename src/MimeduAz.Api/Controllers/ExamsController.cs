@@ -134,6 +134,29 @@ public sealed class ExamsController : ControllerBase
         return Ok(await _exams.UploadQuestionImageAsync(id, upload, ct));
     }
 
+    /// <summary>Müəllim adi sınaqlarını sata bilirmi.</summary>
+    [HttpGet("sale-permission")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    public async Task<ActionResult<ExamSalePermissionDto>> SalePermission(
+        [FromServices] IExamRightsService rights, CancellationToken ct) => Ok(await rights.GetMyPermissionAsync(ct));
+
+    /// <summary>Satış icazəsi istəyir — adminlərə bildiriş gedir (həftədə bir dəfə).</summary>
+    [HttpPost("sale-permission")]
+    [Authorize(Roles = AppRoles.AuthorRoles)]
+    public async Task<ActionResult<ExamSalePermissionDto>> RequestSalePermission(
+        [FromServices] IExamRightsService rights, CancellationToken ct) => Ok(await rights.RequestPermissionAsync(ct));
+
+    /// <summary>Kataloqdakı sınaqdan şikayət (məs. sualları başqasınındır).</summary>
+    [HttpPost("{id:guid}/report")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Report(
+        Guid id, ReportExamRequest request, [FromServices] IExamRightsService rights, CancellationToken ct)
+    {
+        await rights.ReportAsync(id, request, ct);
+        return NoContent();
+    }
+
     /// <summary>Sual şəkli — sınaq hələ yaradılmayıb (qaralama).</summary>
     [HttpPost("images")]
     [Authorize(Roles = AppRoles.AuthorRoles)]

@@ -47,6 +47,7 @@ public sealed class ApplicationDbContext
     public DbSet<PayoutRequest> PayoutRequests => Set<PayoutRequest>();
     public DbSet<TeacherVerification> TeacherVerifications => Set<TeacherVerification>();
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+    public DbSet<ExamReport> ExamReports => Set<ExamReport>();
     public DbSet<TeacherFolder> TeacherFolders => Set<TeacherFolder>();
     public DbSet<FolderMembership> FolderMemberships => Set<FolderMembership>();
 
