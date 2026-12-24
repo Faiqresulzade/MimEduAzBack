@@ -43,6 +43,7 @@ public static partial class ExamImport
             - "sekilNo": the number n of that [ŞƏKİL n] if the Word text has it at this question, else null.
             How to write formulas:
             - Simple digits, plus and minus as Unicode: H₂O, SO₄²⁻, x², 10⁻³, a₁. Arrows as → and ⇌.
+            - In "sual", "variantlar", "acar" and "metnler" alike, every small digit, letter or sign printed below or above the line MUST stay below or above it. Writing it at normal size is an error: CO₂ not CO2, Al₂(SO₄)₃ not Al2(SO4)3, NH₄⁺ not NH4+, Fe³⁺ not Fe3+, 1s²2s²2p⁶ not 1s22s22p6, x² not x2. Coefficients before a formula stay normal: 2H₂O. If the page itself prints a chemical formula with normal digits, still write its indices as subscripts. For letter indices without a Unicode form use LaTeX: $C_{x}H_{y}$.
             - Anything that needs a real layout (fraction, root, logarithm with a base, limit, integral, sum, system of equations, a letter exponent) as LaTeX between single dollar signs: $\frac{x+1}{2}$, $\sqrt[3]{x}$, $\log_{2}8$. Inside $...$ use only LaTeX, no Unicode indices. Use $ for nothing else.
             - JSON strings: every backslash must be doubled (\\frac).
             If a question has two test variants (A and B versions of the whole test), take every question of both.
