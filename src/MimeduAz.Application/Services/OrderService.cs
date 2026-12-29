@@ -83,6 +83,12 @@ public sealed class OrderService : IOrderService
             .Where(f => folderIds.Contains(f.Id) && f.IsPublished)
             .ToDictionaryAsync(f => f.Id, ct);
 
+        var bookIds = items.Where(i => i.ItemType == CatalogItemType.Book).Select(i => i.ItemId).ToList();
+        var books = await _db.Books
+            .AsNoTracking()
+            .Where(b => bookIds.Contains(b.Id) && b.IsPublished)
+            .ToDictionaryAsync(b => b.Id, ct);
+
         var order = new Order
         {
             Code = await GenerateOrderCodeAsync(ct),
@@ -143,6 +149,26 @@ public sealed class OrderService : IOrderService
                     AuthorPayoutAmount = item.Price - examCommission
                 });
             }
+            else if (item.ItemType == CatalogItemType.Book)
+            {
+                if (!books.TryGetValue(item.ItemId, out var book))
+                {
+                    throw new BadRequestException("Səbətdəki kitab hazırda satışda deyil. Onu səbətdən silin.");
+                }
+
+                order.Items.Add(new OrderItem
+                {
+                    OrderId = order.Id,
+                    ItemType = CatalogItemType.Book,
+                    ItemId = book.Id,
+                    Name = item.Quantity > 1 ? $"{book.Title} × {item.Quantity}" : book.Title,
+                    Price = item.Price * item.Quantity,
+                    Quantity = item.Quantity,
+                    // Kitab platformanın öz məhsuludur - müəllif payı yoxdur.
+                    CommissionAmount = 0m,
+                    AuthorPayoutAmount = 0m
+                });
+            }
             else if (item.ItemType == CatalogItemType.Folder)
             {
                 if (!folders.TryGetValue(item.ItemId, out var folder))
@@ -195,7 +221,15 @@ public sealed class OrderService : IOrderService
             }
         }
 
-        order.TotalAmount = order.Items.Sum(i => i.Price);
+        if (books.Count > 0)
+        {
+            ApplyShipping(order, request.Shipping);
+            order.DeliveryAmount = BookDelivery.Total(items
+                .Where(i => i.ItemType == CatalogItemType.Book)
+                .Select(i => (books[i.ItemId], i.Quantity)));
+        }
+
+        order.TotalAmount = order.Items.Sum(i => i.Price) + order.DeliveryAmount;
         order.CommissionAmount = order.Items.Sum(i => i.CommissionAmount);
 
         // Pulsuz səbət (məs. pulsuz təlimlər): bank lazım deyil, dərhal tamamlanır.
@@ -244,6 +278,32 @@ public sealed class OrderService : IOrderService
             order.Code, order.PaymentNumber, order.TotalAmount);
 
         return new CheckoutResponse(order.ToDto(), new PaymentRedirectDto(redirect.Url, redirect.Fields));
+    }
+
+    /// <summary>Kitab yalnız tam ünvanla satılır — natamam ünvana ödəniş qəbul olunmur.</summary>
+    private static void ApplyShipping(Order order, ShippingRequest? shipping)
+    {
+        string Required(string? value, string field, int max, string message)
+        {
+            var text = value?.Trim() ?? string.Empty;
+            return text.Length > 0 && text.Length <= max ? text : throw new ValidationFailedException(field, message);
+        }
+
+        order.ShippingName = Required(shipping?.Name, "shipping.name", 150, "Kitabı alacaq şəxsin ad və soyadını yazın.");
+        order.ShippingPhone = PhoneNumbers.Normalize(shipping?.Phone)
+                              ?? throw new ValidationFailedException(
+                                  "shipping.phone", "Əlaqə nömrəsini düzgün yazın. Məsələn: 050 123 45 67.");
+        order.ShippingRegion = Required(shipping?.Region, "shipping.region", 100, "Bölgəni seçin.");
+        order.ShippingAddress = Required(shipping?.Address, "shipping.address", 300, "Ünvanı yazın (ən çoxu 300 simvol).");
+
+        var code = (shipping?.PostalCode ?? string.Empty).Replace(" ", string.Empty).ToUpperInvariant();
+        if (code.StartsWith("AZ", StringComparison.Ordinal)) code = code[2..];
+        if (code.Length > 0 && (code.Length != 4 || !code.All(char.IsAsciiDigit)))
+        {
+            throw new ValidationFailedException("shipping.postalCode", "Poçt indeksi 4 rəqəmdir. Məsələn: AZ0400.");
+        }
+
+        order.ShippingPostalCode = code.Length > 0 ? "AZ" + code : null;
     }
 
     public async Task<OrderDto> GetMineByCodeAsync(string code, CancellationToken ct)

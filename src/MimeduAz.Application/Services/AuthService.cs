@@ -383,6 +383,12 @@ public sealed class AuthService : IAuthService
         // Şagirdlərinin nəticəsini başqa heç kim görmür — sahibsiz uşaq məlumatı qalmasın.
         _db.ExamClasses.RemoveRange(await _db.ExamClasses.Where(c => c.OwnerId == userId).ToListAsync(ct));
 
+        var shipped = await _db.Orders
+            .Where(o => o.UserId == userId && o.ShippingName != null
+                        && (o.Status != OrderStatus.Paid || o.ShippedAt != null))
+            .ToListAsync(ct);
+        foreach (var order in shipped) order.ClearShippingPersonalData();
+
         // Şəxsi məlumatlar silinir; Id qalır ki, sifariş, sertifikat və müəllif resursları
         // (onları almış istifadəçilər üçün) pozulmasın.
         var anonymous = $"deleted-{user.Id:N}@deleted.mimedu.az";

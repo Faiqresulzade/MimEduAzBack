@@ -15,8 +15,11 @@ public class CartItem
     /// <summary><see cref="Resource"/>.Id və ya <see cref="Training"/>.Id.</summary>
     public Guid ItemId { get; set; }
 
-    /// <summary>Səbətə əlavə olunduğu andakı qiymət.</summary>
+    /// <summary>Səbətə əlavə olunduğu andakı qiymət (bir ədəd üçün).</summary>
     public decimal Price { get; set; }
+
+    /// <summary>Say. Yalnız kitabda 1-dən çox ola bilər.</summary>
+    public int Quantity { get; set; } = 1;
 
     public DateTime AddedAt { get; set; } = DateTime.UtcNow;
 }

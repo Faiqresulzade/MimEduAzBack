@@ -85,6 +85,7 @@ public sealed class OrderFulfillment
             }
 
             await GrantFoldersAsync(order, userId.Value, ct);
+            await NotifyBookOrderAsync(order, userId.Value, ct);
 
             // Yalnız bu sifarişdə alınan məhsullar səbətdən çıxır - sonradan əlavə edilənlər qalır.
             var boughtKeys = order.Items.Select(i => new { i.ItemType, i.ItemId }).ToList();
@@ -105,6 +106,29 @@ public sealed class OrderFulfillment
         }
 
         return true;
+    }
+
+    /// <summary>Kitab əl ilə poçta verilir: adminə iş, alıcıya təsdiq bildirişi.</summary>
+    private async Task NotifyBookOrderAsync(Order order, Guid userId, CancellationToken ct)
+    {
+        var books = order.Items.Where(i => i.ItemType == CatalogItemType.Book).ToList();
+        if (books.Count == 0) return;
+
+        _db.AddNotification(
+            userId, NotificationKinds.Book, "Kitab sifarişiniz qəbul olundu",
+            $"Sifariş {order.Code}. Kitab poçta veriləndə bildiriş gələcək.", "/sifarisler");
+
+        var adminIds = await _db.UserRoles
+            .Where(ur => _db.Roles.Any(r => r.Id == ur.RoleId && r.Name == AppRoles.Admin))
+            .Select(ur => ur.UserId)
+            .ToListAsync(ct);
+        foreach (var adminId in adminIds)
+        {
+            _db.AddNotification(
+                adminId, NotificationKinds.Admin, "Yeni kitab sifarişi",
+                $"{order.Code}: {order.ShippingName}, {order.ShippingRegion}. {books.Sum(b => b.Quantity)} kitab göndərilməlidir.",
+                "/admin/kitablar");
+        }
     }
 
     private async Task GrantFoldersAsync(Order order, Guid userId, CancellationToken ct)
@@ -222,6 +246,17 @@ public sealed class OrderFulfillment
             var rows = string.Join(string.Empty, order.Items.Select(i =>
                 $"<tr><td>{WebUtility.HtmlEncode(i.Name)}</td><td align=\"right\">{i.Price.ToString("0.00", az)} AZN</td></tr>"));
 
+            if (order.DeliveryAmount > 0)
+            {
+                rows += $"<tr><td>Çatdırılma (poçt)</td><td align=\"right\">{order.DeliveryAmount.ToString("0.00", az)} AZN</td></tr>";
+            }
+
+            var hasBooks = order.Items.Any(i => i.ItemType == CatalogItemType.Book);
+            var productNote = (hasBooks
+                    ? $"Kitab poçtla göndəriləcək: {WebUtility.HtmlEncode(order.ShippingRegion)}, {WebUtility.HtmlEncode(order.ShippingAddress)}. "
+                    : string.Empty)
+                + (order.Items.Any(i => i.ItemType != CatalogItemType.Book) ? "Alınan məhsullar hesabınızda açıqdır: " : "Sifarişin vəziyyəti: ");
+
             var body = $"""
                 <div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1F2937">
                   <h2 style="color:#1B2A5B;margin:0 0 12px">Ödəniş qəbzi — sifariş {WebUtility.HtmlEncode(order.Code)}</h2>
@@ -234,7 +269,7 @@ public sealed class OrderFulfillment
                     Kart: {WebUtility.HtmlEncode(order.CardMask ?? "—")}<br>
                     RRN: {WebUtility.HtmlEncode(order.Rrn ?? "—")} · Təsdiq kodu: {WebUtility.HtmlEncode(order.ApprovalCode ?? "—")}
                   </p>
-                  <p>Alınan məhsullar hesabınızda açıqdır: <a href="{_payment.SiteUrl.TrimEnd('/')}/sifarisler">Sifarişlərim</a></p>
+                  <p>{productNote}<a href="{_payment.SiteUrl.TrimEnd('/')}/sifarisler">Sifarişlərim</a></p>
                   <p style="color:#6B7280;font-size:12px">
                     Satıcı: {WebUtility.HtmlEncode(_seller.Name)} · VÖEN: {WebUtility.HtmlEncode(_seller.Voen)}<br>
                     {WebUtility.HtmlEncode(_seller.Address)} · {WebUtility.HtmlEncode(_seller.Phone)} · {WebUtility.HtmlEncode(_seller.Email)}

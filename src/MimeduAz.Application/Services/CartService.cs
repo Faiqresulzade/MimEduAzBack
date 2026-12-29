@@ -10,6 +10,8 @@ namespace MimeduAz.Application.Services;
 
 public sealed class CartService : ICartService
 {
+    private const int MaxBookQuantity = 20;
+
     private readonly IApplicationDbContext _db;
     private readonly ICurrentUserService _currentUser;
     private readonly IFileStorageService _files;
@@ -42,6 +44,7 @@ public sealed class CartService : ICartService
             CatalogItemType.Training => await ResolveTrainingPriceAsync(request.ItemId, userId, ct),
             CatalogItemType.Exam => await ResolveExamPriceAsync(request.ItemId, userId, ct),
             CatalogItemType.Folder => await ResolveFolderPriceAsync(request.ItemId, userId, ct),
+            CatalogItemType.Book => await ResolveBookPriceAsync(request.ItemId, ct),
             _ => throw new BadRequestException("Naməlum məhsul növü.")
         };
 
@@ -64,6 +67,27 @@ public sealed class CartService : ICartService
         // cart.Items relationship fixup ilə avtomatik yenilənir.
         _db.CartItems.Add(item);
 
+        await _db.SaveChangesAsync(ct);
+        return await ToDtoAsync(cart, ct);
+    }
+
+    public async Task<CartDto> SetQuantityAsync(Guid cartItemId, int quantity, CancellationToken ct)
+    {
+        if (quantity is < 1 or > MaxBookQuantity)
+        {
+            throw new BadRequestException($"Say 1 ilə {MaxBookQuantity} arasında olmalıdır.");
+        }
+
+        var cart = await GetOrCreateCartAsync(_currentUser.RequireUserId(), ct);
+        var item = cart.Items.FirstOrDefault(i => i.Id == cartItemId)
+                   ?? throw NotFoundException.For("Səbət sətri", cartItemId);
+
+        if (item.ItemType != CatalogItemType.Book)
+        {
+            throw new BadRequestException("Yalnız kitabın sayını dəyişmək olar.");
+        }
+
+        item.Quantity = quantity;
         await _db.SaveChangesAsync(ct);
         return await ToDtoAsync(cart, ct);
     }
@@ -231,6 +255,13 @@ public sealed class CartService : ICartService
         return folder.Price;
     }
 
+    private async Task<decimal> ResolveBookPriceAsync(Guid bookId, CancellationToken ct) =>
+        await _db.Books
+            .Where(b => b.Id == bookId && b.IsPublished)
+            .Select(b => (decimal?)b.Price)
+            .FirstOrDefaultAsync(ct)
+        ?? throw NotFoundException.For("Kitab", bookId);
+
     private async Task<CartDto> ToDtoAsync(Cart cart, CancellationToken ct)
     {
         var items = cart.Items.OrderBy(i => i.AddedAt).ToList();
@@ -260,6 +291,12 @@ public sealed class CartService : ICartService
             .Where(f => folderIds.Contains(f.Id))
             .ToDictionaryAsync(f => f.Id, f => $"{f.Name} — {f.DurationDays} günlük giriş", ct);
 
+        var bookIds = items.Where(i => i.ItemType == CatalogItemType.Book).Select(i => i.ItemId).ToList();
+        var books = await _db.Books
+            .AsNoTracking()
+            .Where(b => bookIds.Contains(b.Id))
+            .ToDictionaryAsync(b => b.Id, ct);
+
         var dtos = items.Select(i => new CartItemDto(
             i.Id,
             i.ItemType,
@@ -269,11 +306,17 @@ public sealed class CartService : ICartService
                 CatalogItemType.Resource => resourceNames.GetValueOrDefault(i.ItemId, "Silinmiş resurs"),
                 CatalogItemType.Exam => examNames.GetValueOrDefault(i.ItemId, "Silinmiş sınaq"),
                 CatalogItemType.Folder => folderNames.GetValueOrDefault(i.ItemId, "Silinmiş qovluq"),
+                CatalogItemType.Book => books.GetValueOrDefault(i.ItemId)?.Title ?? "Silinmiş kitab",
                 _ => trainingNames.GetValueOrDefault(i.ItemId, "Silinmiş təlim")
             },
-            i.Price,
-            i.AddedAt)).ToList();
+            i.Price * i.Quantity,
+            i.AddedAt,
+            i.Quantity)).ToList();
 
-        return new CartDto(cart.Id, dtos, dtos.Sum(d => d.Price));
+        var delivery = BookDelivery.Total(items
+            .Where(i => books.ContainsKey(i.ItemId))
+            .Select(i => (books[i.ItemId], i.Quantity)));
+
+        return new CartDto(cart.Id, dtos, dtos.Sum(d => d.Price) + delivery, delivery);
     }
 }

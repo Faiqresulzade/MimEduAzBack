@@ -7,5 +7,7 @@ public enum CatalogItemType
     Training = 1,
     Exam = 2,
     /// <summary>Müəllim qovluğuna müddətli giriş.</summary>
-    Folder = 3
+    Folder = 3,
+    /// <summary>Poçtla göndərilən çap kitabı.</summary>
+    Book = 4
 }

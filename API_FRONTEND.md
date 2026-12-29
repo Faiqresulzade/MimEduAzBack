@@ -1088,3 +1088,14 @@ Alış ümumi axınla: `POST /cart/items` `{ "itemType": "Folder", "itemId": "�
 - `GET|POST /admin/folders`, `PUT|DELETE /admin/folders/{id}` 🔒 Admin — üzvü/satışı olan silinmir (409).
 - `POST /admin/folders/{id}/poster` (multipart `file`), `DELETE /admin/folders/{id}/poster` 🔒 Admin.
 - `GET|POST /admin/folders/{id}/members`, `DELETE /admin/folders/{id}/members/{membershipId}` 🔒 Admin — `{ members[], inCarts[] }`; POST `{ "email", "days" }` əl ilə giriş verir və ya uzadır.
+
+## Çap kitabları (29.12.2026)
+
+Alış ümumi axınla: `POST /cart/items` `{ "itemType": "Book", "itemId": "…" }` → `POST /orders/checkout`.
+
+- `GET /books`, `GET /books/{id}` — publik. `BookDto`: `id, title, subject, description, contents[], price, deliveryFee, extraDeliveryFee, coverUrl, isPublished`.
+- `PUT /cart/items/{id}` 🔒 `{ "quantity" }` (1–20, yalnız kitab). `CartItemDto.quantity` əlavə olundu, `price` sətrin cəmidir; `CartDto.deliveryTotal` — poçt haqqı, `total`-a daxildir.
+- Səbətdə kitab varsa checkout-da `shipping` məcburidir: `{ name, phone, region, address, postalCode? }`. İndeks `AZ0400` və ya `0400`, boş ola bilər.
+- `OrderDto`: `deliveryAmount` (`totalAmount`-a daxildir), `shipping`, `shippedAt`, `trackingCode`; `OrderItemDto.quantity`.
+- `GET|POST /admin/books`, `PUT|DELETE /admin/books/{id}`, `POST|DELETE /admin/books/{id}/cover` 🔒 Admin — sifarişi olan kitab silinmir (409).
+- `GET /admin/book-orders`, `PUT /admin/book-orders/{id}/shipped` `{ "trackingCode"? }`, `DELETE /admin/book-orders/{id}/shipped` 🔒 Admin.

@@ -11,6 +11,8 @@ public static class NotificationKinds
     public const string Payout = "payout";
     public const string Exam = "exam";
     public const string Folder = "folder";
+    /// <summary>Kitab sifarişi və göndərilməsi.</summary>
+    public const string Book = "book";
     /// <summary>Adminin yazdığı mesaj.</summary>
     public const string Message = "message";
     /// <summary>Admin üçün: baxılmalı yeni iş var.</summary>

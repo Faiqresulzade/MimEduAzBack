@@ -31,6 +31,13 @@ public sealed class CartController : ControllerBase
     public async Task<ActionResult<CartDto>> AddItem(AddCartItemRequest request, CancellationToken ct) =>
         Ok(await _cart.AddItemAsync(request, ct));
 
+    /// <summary>Kitabın sayını dəyişir (1–20). Başqa məhsullarda say həmişə 1-dir.</summary>
+    [HttpPut("items/{id:guid}")]
+    [ProducesResponseType(typeof(CartDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<CartDto>> SetQuantity(Guid id, SetCartQuantityRequest request, CancellationToken ct) =>
+        Ok(await _cart.SetQuantityAsync(id, request.Quantity, ct));
+
     /// <summary>Səbətdən sətri silir.</summary>
     [HttpDelete("items/{id:guid}")]
     [ProducesResponseType(typeof(CartDto), StatusCodes.Status200OK)]

@@ -55,6 +55,30 @@ public class Order
     public DateTime? TermsAcceptedAt { get; set; }
     public string? TermsVersion { get; set; }
 
+    /// <summary>Kitabların poçt haqqı. <see cref="TotalAmount"/>-a daxildir; kitabsız sifarişdə 0.</summary>
+    public decimal DeliveryAmount { get; set; }
+
+    /// <summary>Kitabın göndəriləcəyi ünvan. Kitabsız sifarişdə hamısı null.</summary>
+    public string? ShippingName { get; set; }
+    public string? ShippingPhone { get; set; }
+    public string? ShippingRegion { get; set; }
+    public string? ShippingAddress { get; set; }
+    public string? ShippingPostalCode { get; set; }
+
+    /// <summary>Kitabın poçta verildiyi an və poçtun izləmə kodu.</summary>
+    public DateTime? ShippedAt { get; set; }
+    public string? TrackingCode { get; set; }
+
+    /// <summary>Hesab silinəndə ünvan da silinir. Göndərilməmiş ödənilmiş kitabın ünvanı göndərilənə qədər qalır.</summary>
+    public void ClearShippingPersonalData()
+    {
+        if (ShippingName is null) return;
+        ShippingName = "Silinmiş istifadəçi";
+        ShippingPhone = null;
+        ShippingAddress = null;
+        ShippingPostalCode = null;
+    }
+
     /// <summary>
     /// Bankdan keçməyən "ödənilmiş" sifariş (köhnə demo checkout). Bankdan keçəndə həmişə PaymentNumber var,
     /// pulsuz sifarişin məbləği isə 0-dır.

@@ -36,6 +36,8 @@ public sealed class CartItemConfiguration : IEntityTypeConfiguration<CartItem>
         builder.Property(i => i.ItemType).IsRequired().HasConversion<string>().HasMaxLength(20);
         builder.Property(i => i.Price).HasPrecision(10, 2);
 
+        builder.Property(i => i.Quantity).HasDefaultValue(1);
+
         builder.HasIndex(i => new { i.CartId, i.ItemType, i.ItemId }).IsUnique();
     }
 }
@@ -54,6 +56,13 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.CustomerName).IsRequired().HasMaxLength(150);
         builder.Property(o => o.TotalAmount).HasPrecision(10, 2);
         builder.Property(o => o.CommissionAmount).HasPrecision(10, 2);
+        builder.Property(o => o.DeliveryAmount).HasPrecision(10, 2);
+        builder.Property(o => o.ShippingName).HasMaxLength(150);
+        builder.Property(o => o.ShippingPhone).HasMaxLength(20);
+        builder.Property(o => o.ShippingRegion).HasMaxLength(100);
+        builder.Property(o => o.ShippingAddress).HasMaxLength(300);
+        builder.Property(o => o.ShippingPostalCode).HasMaxLength(6);
+        builder.Property(o => o.TrackingCode).HasMaxLength(50);
         builder.Property(o => o.Status).IsRequired().HasConversion<string>().HasMaxLength(20);
 
         // AzeriCard ORDER: callback bu nömrə ilə sifarişi tapır.
@@ -96,6 +105,7 @@ public sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
         builder.Property(i => i.ItemType).IsRequired().HasConversion<string>().HasMaxLength(20);
         builder.Property(i => i.Name).IsRequired().HasMaxLength(200);
         builder.Property(i => i.Price).HasPrecision(10, 2);
+        builder.Property(i => i.Quantity).HasDefaultValue(1);
         builder.Property(i => i.CommissionAmount).HasPrecision(10, 2);
         builder.Property(i => i.AuthorPayoutAmount).HasPrecision(10, 2);
 

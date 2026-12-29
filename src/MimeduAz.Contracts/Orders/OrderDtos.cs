@@ -7,7 +7,11 @@ public sealed record OrderItemDto(
     CatalogItemType ItemType,
     Guid ItemId,
     string Name,
-    decimal Price);
+    decimal Price,
+    int Quantity = 1);
+
+/// <summary>Kitabın göndəriləcəyi ünvan.</summary>
+public sealed record ShippingDto(string Name, string Phone, string Region, string Address, string? PostalCode);
 
 /// <summary>Sifariş və qəbz məlumatı. Kart nömrəsi yalnız bankın qaytardığı maskalı formada.</summary>
 public sealed record OrderDto(
@@ -24,7 +28,12 @@ public sealed record OrderDto(
     string? ApprovalCode = null,
     string? PaymentResult = null,
     /// <summary>Bankdan keçməyən sınaq sifarişi — admin silə bilər.</summary>
-    bool IsDemo = false);
+    bool IsDemo = false,
+    /// <summary>Kitabların poçt haqqı (TotalAmount-a daxildir).</summary>
+    decimal DeliveryAmount = 0m,
+    ShippingDto? Shipping = null,
+    DateTime? ShippedAt = null,
+    string? TrackingCode = null);
 
 /// <summary>
 /// Checkout. Kart məlumatları QƏBUL EDİLMİR — ödəniş AzeriCard-ın səhifəsində aparılır.
@@ -39,6 +48,21 @@ public sealed class CheckoutRequest
 
     /// <summary>3-D Secure 2 üçün brauzer məlumatı (Base64 JSON: ekran ölçüsü, saat qurşağı).</summary>
     public string? ClientInfo { get; set; }
+
+    /// <summary>Səbətdə kitab varsa məcburidir.</summary>
+    public ShippingRequest? Shipping { get; set; }
+}
+
+/// <summary>Kitabın poçtla göndəriləcəyi ünvan.</summary>
+public sealed class ShippingRequest
+{
+    public string Name { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string Region { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+
+    /// <summary>"AZ0400" və ya "0400". Bilinmirsə boş.</summary>
+    public string? PostalCode { get; set; }
 }
 
 /// <summary>Bank səhifəsinə avtomatik POST ediləcək form.</summary>

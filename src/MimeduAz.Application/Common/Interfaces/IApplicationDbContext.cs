@@ -51,6 +51,7 @@ public interface IApplicationDbContext
     DbSet<PayoutRequest> PayoutRequests { get; }
     DbSet<TeacherVerification> TeacherVerifications { get; }
     DbSet<UserNotification> UserNotifications { get; }
+    DbSet<Book> Books { get; }
     DbSet<TeacherFolder> TeacherFolders { get; }
     DbSet<FolderMembership> FolderMemberships { get; }
 
