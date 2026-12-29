@@ -40,6 +40,33 @@ public sealed class FoldersController : ControllerBase
         return File(file.Content, file.ContentType);
     }
 
+    /// <summary>İzli nüsxəni hazırlayır və 10 dəqiqəlik birbaşa link qaytarır (iPhone brauzerləri üçün).</summary>
+    [HttpPost("folders/{id:guid}/library/{fileId}/prepare")]
+    [Authorize]
+    public async Task<ActionResult<FolderLibraryLinkDto>> LibraryPrepare(
+        Guid id, string fileId, [FromQuery] string? format, [FromServices] PreparedFiles prepared, CancellationToken ct)
+    {
+        var file = await _library.DownloadAsync(id, fileId, format, ct);
+        var token = await prepared.SaveAsync(file.Content, file.FileName, file.ContentType, ct);
+        return Ok(new FolderLibraryLinkDto($"/folders/library/files/{token}", file.FileName));
+    }
+
+    /// <summary>Hazır fayl. Giriş tokeni yoxdur: link təsadüfi açardır və tez bitir.</summary>
+    [HttpGet("folders/library/files/{token}")]
+    [AllowAnonymous]
+    [Produces("application/octet-stream")]
+    public IActionResult LibraryPrepared(string token, [FromServices] PreparedFiles prepared)
+    {
+        if (prepared.Open(token) is not { } file)
+        {
+            return Content("Linkin vaxtı bitib. Qovluğa qayıdıb faylı yenidən seçin.", "text/plain; charset=utf-8");
+        }
+        Response.Headers.ContentDisposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("attachment")
+            { FileNameStar = file.FileName }.ToString();
+        Response.Headers.CacheControl = "no-store";
+        return File(file.Content, file.ContentType);
+    }
+
     /// <summary>Drive bağlantısı qurulubmu və qovluğu hansı e-poçtla paylaşmaq lazımdır.</summary>
     [HttpGet("admin/folders/library-status")]
     [Authorize(Roles = AppRoles.Admin)]

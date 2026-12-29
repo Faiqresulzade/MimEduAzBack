@@ -35,6 +35,9 @@ sayt onu güzgü kimi göstərir (köçürmə yoxdur). Migration yoxdur.
 ## Endpoint-lər
 - `GET /api/v1/folders/{id}/library?parent=` → `FolderLibraryDto` (`Available=false` + mesaj: qoşulmayıb / Drive oxunmadı)
 - `GET /api/v1/folders/{id}/library/{fileId}/download?format=` → izli fayl
+- `POST /api/v1/folders/{id}/library/{fileId}/prepare?format=` → `{path, fileName}`: izli nüsxə 10 dəqiqəlik birbaşa linklə
+  (`GET /api/v1/folders/library/files/{token}`, girişsiz, 256 bitlik açar; `PreparedFiles`, müvəqqəti qovluq). Sayt bunu işlədir:
+  iPhone-da Chrome/Google brauzeri blob faylı saxlamırdı (30.12.2026). Siyahı təbii sıra ilədir (2. dərs 10-dan əvvəl)
 - `GET /api/v1/admin/folders/library-status` → bağlıdırmı, xidmət hesabının e-poçtu, `problem` (açar yoxdur / səhv
   köçürülüb), `folders[]` (hər qovluq oxunurmu, oxunmursa səbəbi) — admin panelində «Drive bağlantısını yoxla» düyməsi
 - `POST /api/v1/admin/folders/trace` (multipart `file`), `POST /api/v1/admin/folders/trace-text` `{text}` → `TraceResultDto`

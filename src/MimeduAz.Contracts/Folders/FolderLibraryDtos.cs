@@ -52,3 +52,6 @@ public sealed record FolderLibraryStatusDto(
 
 /// <summary>Bir müəllim qovluğunun Drive-da oxunub-oxunmadığı.</summary>
 public sealed record FolderDriveCheckDto(Guid FolderId, string Name, bool Ok, string Message);
+
+/// <summary>Hazır faylın 10 dəqiqəlik birbaşa linki (API ünvanına nisbi).</summary>
+public sealed record FolderLibraryLinkDto(string Path, string FileName);

@@ -163,7 +163,9 @@ public sealed partial class FolderLibraryService : IFolderLibraryService
         var children = await _drive.ListChildrenAsync(listId, ct);
         var items = children
             .OrderByDescending(c => c.IsFolder)
-            .ThenBy(c => c.Name, StringComparer.Create(new System.Globalization.CultureInfo("az-Latn-AZ"), true))
+            // Saytdan verilməyən fayllar (video və s.) siyahının sonunda.
+            .ThenBy(c => !c.IsFolder && FormatsFor(c.EffectiveMime, c.Name).Count == 0)
+            .ThenBy(c => c.Name, NaturalNameComparer.Instance)
             .Select(c => new FolderLibraryItemDto(
                 c.Id, c.Name, c.IsFolder, c.IsFolder ? Array.Empty<string>() : FormatsFor(c.EffectiveMime, c.Name),
                 c.Size, c.ModifiedTime))

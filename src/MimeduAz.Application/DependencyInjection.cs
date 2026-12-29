@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<IBookService, BookService>();
         services.AddScoped<IFolderService, FolderService>();
         services.AddScoped<IFolderLibraryService, FolderLibraryService>();
+        services.AddSingleton<PreparedFiles>();
         services.AddScoped<IUserNotificationService, UserNotificationService>();
         services.AddScoped<IExamRightsService, ExamRightsService>();
         services.AddScoped<ITeacherVerificationService, TeacherVerificationService>();
