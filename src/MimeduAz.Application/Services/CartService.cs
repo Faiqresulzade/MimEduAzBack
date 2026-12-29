@@ -312,10 +312,6 @@ public sealed class CartService : ICartService
             i.AddedAt,
             i.Quantity)).ToList();
 
-        var delivery = BookDelivery.Total(items
-            .Where(i => books.ContainsKey(i.ItemId))
-            .Select(i => (books[i.ItemId], i.Quantity)));
-
-        return new CartDto(cart.Id, dtos, dtos.Sum(d => d.Price) + delivery, delivery);
+        return new CartDto(cart.Id, dtos, dtos.Sum(d => d.Price));
     }
 }

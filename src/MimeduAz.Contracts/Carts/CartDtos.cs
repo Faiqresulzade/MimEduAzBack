@@ -18,9 +18,6 @@ public sealed record SetCartQuantityRequest(int Quantity);
 public sealed record CartDto(
     Guid Id,
     IReadOnlyList<CartItemDto> Items,
-    /// <summary>Ödəniləcək məbləğ, çatdırılma daxil.</summary>
-    decimal Total,
-    /// <summary>Kitabların poçt haqqı.</summary>
-    decimal DeliveryTotal = 0m);
+    decimal Total);
 
 public sealed record AddCartItemRequest(CatalogItemType ItemType, Guid ItemId);

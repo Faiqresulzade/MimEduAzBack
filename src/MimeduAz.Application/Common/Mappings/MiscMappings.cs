@@ -24,7 +24,6 @@ public static class MiscMappings
         o.ApprovalCode,
         o.PaymentResult,
         o.IsDemo,
-        o.DeliveryAmount,
         o.ToShippingDto(),
         o.ShippedAt,
         o.TrackingCode);

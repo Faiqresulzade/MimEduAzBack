@@ -55,7 +55,7 @@ public class Order
     public DateTime? TermsAcceptedAt { get; set; }
     public string? TermsVersion { get; set; }
 
-    /// <summary>Kitabların poçt haqqı. <see cref="TotalAmount"/>-a daxildir; kitabsız sifarişdə 0.</summary>
+    /// <summary>İstifadə olunmur, həmişə 0: çatdırılma kitabın qiymətinə daxildir. Sütun bazada qalıb.</summary>
     public decimal DeliveryAmount { get; set; }
 
     /// <summary>Kitabın göndəriləcəyi ünvan. Kitabsız sifarişdə hamısı null.</summary>

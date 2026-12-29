@@ -8,10 +8,8 @@ public sealed record BookDto(
     string Subject,
     string Description,
     IReadOnlyList<string> Contents,
+    /// <summary>Çatdırılma daxil.</summary>
     decimal Price,
-    decimal DeliveryFee,
-    /// <summary>Eyni bağlamada başqa kitabla gedəndə əlavə olunan çatdırılma haqqı.</summary>
-    decimal ExtraDeliveryFee,
     string? CoverUrl,
     bool IsPublished);
 
@@ -22,8 +20,6 @@ public sealed class SaveBookRequest
     public string Description { get; set; } = string.Empty;
     public List<string> Contents { get; set; } = new();
     public decimal Price { get; set; }
-    public decimal DeliveryFee { get; set; }
-    public decimal ExtraDeliveryFee { get; set; }
     public bool IsPublished { get; set; }
 }
 
@@ -36,7 +32,6 @@ public sealed record BookOrderDto(
     string Code,
     DateTime? PaidAt,
     IReadOnlyList<OrderItemDto> Books,
-    decimal DeliveryAmount,
     ShippingDto Shipping,
     DateTime? ShippedAt,
     string? TrackingCode);

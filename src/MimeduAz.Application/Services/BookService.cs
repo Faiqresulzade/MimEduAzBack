@@ -35,22 +35,6 @@ public interface IBookService
     Task<BookOrderDto> UndoShippedAsync(Guid orderId, CancellationToken ct);
 }
 
-/// <summary>Bir bağlamanın çatdırılma haqqı.</summary>
-public static class BookDelivery
-{
-    /// <summary>
-    /// Tək göndərmə haqqı ən böyük olan bir nüsxə tam, bağlamadakı qalan nüsxələr birgə göndərmə haqqı ilə hesablanır.
-    /// </summary>
-    public static decimal Total(IEnumerable<(Book Book, int Quantity)> lines)
-    {
-        var list = lines.Where(l => l.Quantity > 0).ToList();
-        if (list.Count == 0) return 0m;
-
-        var first = list.OrderByDescending(l => l.Book.DeliveryFee).ThenBy(l => l.Book.ExtraDeliveryFee).First().Book;
-        return first.DeliveryFee - first.ExtraDeliveryFee + list.Sum(l => l.Book.ExtraDeliveryFee * l.Quantity);
-    }
-}
-
 public sealed class BookService : IBookService
 {
     private const string CoverFolder = "uploads/books";
@@ -252,22 +236,21 @@ public sealed class BookService : IBookService
         book.Description = request.Description.Trim();
         book.Contents = string.Join('\n', request.Contents.Select(l => l.Trim()).Where(l => l.Length > 0));
         book.Price = request.Price;
-        book.DeliveryFee = request.DeliveryFee;
-        book.ExtraDeliveryFee = request.ExtraDeliveryFee;
+        book.DeliveryFee = 0m;
+        book.ExtraDeliveryFee = 0m;
         book.IsPublished = request.IsPublished;
     }
 
     private static BookDto ToDto(Book b) => new(
         b.Id, b.Title, b.Subject, b.Description,
         b.Contents.Split('\n', StringSplitOptions.RemoveEmptyEntries),
-        b.Price, b.DeliveryFee, b.ExtraDeliveryFee,
+        b.Price,
         string.IsNullOrWhiteSpace(b.CoverPath) ? null : "/" + b.CoverPath.TrimStart('/'),
         b.IsPublished);
 
     private static BookOrderDto ToOrderDto(Order o) => new(
         o.Id, o.Code, o.PaidAt,
         o.Items.Where(i => i.ItemType == CatalogItemType.Book).Select(i => i.ToDto()).ToList(),
-        o.DeliveryAmount,
         o.ToShippingDto()!,
         o.ShippedAt, o.TrackingCode);
 

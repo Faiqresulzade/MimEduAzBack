@@ -14,9 +14,6 @@ public sealed class SaveBookRequestValidator : AbstractValidator<SaveBookRequest
         RuleFor(x => x.Contents)
             .Must(c => c.Sum(line => line.Length + 1) <= 4000).WithMessage("«Kitabda nə var» çox uzundur.");
         RuleFor(x => x.Price).InclusiveBetween(1m, 500m).WithMessage("Qiymət 1–500 ₼ arasında olmalıdır.");
-        RuleFor(x => x.DeliveryFee).InclusiveBetween(0m, 50m).WithMessage("Çatdırılma haqqı 0–50 ₼ arasında olmalıdır.");
-        RuleFor(x => x.ExtraDeliveryFee).GreaterThanOrEqualTo(0m).LessThanOrEqualTo(x => x.DeliveryFee)
-            .WithMessage("Birgə göndərmə haqqı tək göndərmədən çox ola bilməz.");
     }
 }
 

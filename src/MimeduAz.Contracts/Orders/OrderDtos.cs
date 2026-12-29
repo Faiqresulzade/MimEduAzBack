@@ -29,8 +29,6 @@ public sealed record OrderDto(
     string? PaymentResult = null,
     /// <summary>Bankdan keçməyən sınaq sifarişi — admin silə bilər.</summary>
     bool IsDemo = false,
-    /// <summary>Kitabların poçt haqqı (TotalAmount-a daxildir).</summary>
-    decimal DeliveryAmount = 0m,
     ShippingDto? Shipping = null,
     DateTime? ShippedAt = null,
     string? TrackingCode = null);

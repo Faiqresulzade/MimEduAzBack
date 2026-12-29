@@ -12,12 +12,11 @@ public class Book
     /// <summary>Kitabın içindəkilər, hər sətirdə biri.</summary>
     public string Contents { get; set; } = string.Empty;
 
+    /// <summary>Çatdırılma daxil.</summary>
     public decimal Price { get; set; }
 
-    /// <summary>Kitab tək göndəriləndə çatdırılma haqqı (poçt rüsumu).</summary>
+    /// <summary>İstifadə olunmur, həmişə 0: çatdırılma qiymətə daxildir. Sütunlar bazada qalıb.</summary>
     public decimal DeliveryFee { get; set; }
-
-    /// <summary>Kitab eyni bağlamada başqa kitabla gedəndə əlavə olunan çatdırılma haqqı.</summary>
     public decimal ExtraDeliveryFee { get; set; }
 
     /// <summary>Üz qabığının saxlama yolu. İstəyə bağlıdır.</summary>

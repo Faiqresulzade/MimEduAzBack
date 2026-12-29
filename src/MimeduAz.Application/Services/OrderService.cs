@@ -224,12 +224,9 @@ public sealed class OrderService : IOrderService
         if (books.Count > 0)
         {
             ApplyShipping(order, request.Shipping);
-            order.DeliveryAmount = BookDelivery.Total(items
-                .Where(i => i.ItemType == CatalogItemType.Book)
-                .Select(i => (books[i.ItemId], i.Quantity)));
         }
 
-        order.TotalAmount = order.Items.Sum(i => i.Price) + order.DeliveryAmount;
+        order.TotalAmount = order.Items.Sum(i => i.Price);
         order.CommissionAmount = order.Items.Sum(i => i.CommissionAmount);
 
         // Pulsuz səbət (məs. pulsuz təlimlər): bank lazım deyil, dərhal tamamlanır.

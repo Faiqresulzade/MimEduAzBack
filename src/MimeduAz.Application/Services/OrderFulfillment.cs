@@ -246,11 +246,6 @@ public sealed class OrderFulfillment
             var rows = string.Join(string.Empty, order.Items.Select(i =>
                 $"<tr><td>{WebUtility.HtmlEncode(i.Name)}</td><td align=\"right\">{i.Price.ToString("0.00", az)} AZN</td></tr>"));
 
-            if (order.DeliveryAmount > 0)
-            {
-                rows += $"<tr><td>Çatdırılma (poçt)</td><td align=\"right\">{order.DeliveryAmount.ToString("0.00", az)} AZN</td></tr>";
-            }
-
             var hasBooks = order.Items.Any(i => i.ItemType == CatalogItemType.Book);
             var productNote = (hasBooks
                     ? $"Kitab poçtla göndəriləcək: {WebUtility.HtmlEncode(order.ShippingRegion)}, {WebUtility.HtmlEncode(order.ShippingAddress)}. "
