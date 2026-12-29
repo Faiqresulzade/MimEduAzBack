@@ -277,8 +277,8 @@ public sealed class TeacherVerificationService : ITeacherVerificationService
         foreach (var m in open)
         {
             await _notifications.NotifyAdminsAsync(
-                "Təsdiq ləğv olundu — Drive-dan çıxarın",
-                $"{item.FullName} ({m.DriveEmail ?? item.User!.Email}) — «{m.Name}». Saytda girişi bağlandı.",
+                "Təsdiq ləğv olundu — qovluq bağlandı",
+                $"{item.FullName} ({m.DriveEmail ?? item.User!.Email}) — «{m.Name}». Saytda girişi bağlandı. Drive girişi varsa, onu da bağlayın.",
                 "/admin/qovluqlar", ct);
         }
     }

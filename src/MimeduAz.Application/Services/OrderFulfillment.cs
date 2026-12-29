@@ -157,9 +157,7 @@ public sealed class OrderFulfillment
                 _db.AddNotification(
                     adminId, NotificationKinds.Admin, "Qovluğa yeni ödəniş",
                     $"{name} — «{folder.Name}», {folder.DurationDays} gün. "
-                    + (membership.DriveEmail is null
-                        ? "Gmail-ini yazanda ayrıca bildiriş gələcək."
-                        : $"Drive-da girişini yoxlayın: {membership.DriveEmail}"), "/admin/qovluqlar");
+                    + "Sənədlər onun üçün saytda açıldı.", "/admin/qovluqlar");
             }
         }
     }

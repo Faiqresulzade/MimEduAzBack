@@ -47,6 +47,9 @@ sayt onu güzgü kimi göstərir (köçürmə yoxdur). Migration yoxdur.
 4. `/admin/qovluqlar` → «Drive bağlantısını yoxla»: Drive API söndürülübsə, açar səhvdirsə və ya qovluq
    paylaşılmayıbsa səbəb orada yazılır (24.12.2026).
 
-**Vəziyyət (24.12.2026):** kod hazırdır, 1-2-ci addımlar edilməyib (Render proqramçıdadır), 3-cü addımı istifadəçi edəcək.
+**Vəziyyət (30.12.2026):** Drive bağlıdır (proqramçı açarı Render-ə yazıb). Sınaq qovluğu yeni xidmət hesabı ilə paylaşılıb,
+əsas fənn qovluqları hələ paylaşılmayıb — istifadəçi sınağı yoxlayıb özü deyəndə paylaşılacaq, ondan əvvəl toxunmayın.
+Müəllimə Drive linki və Gmail xanası göstərilmir (`FolderDto.DriveUrl` həmişə null): sənədlər yalnız saytdan, izlə endirilir.
+`PUT /folders/{id}/drive-email` köhnə mobil versiyalar üçün qalıb.
 
 Bağlantı yoxdursa bölmə müəllimlərə görünmür, yoxlama paneli işləyir.

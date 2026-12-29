@@ -39,9 +39,8 @@ public interface IFolderService
 public static class FolderAccess
 {
     /// <summary>Giriş açılanda müəllimə yazılan mətn.</summary>
-    public static string MemberText(FolderMembership membership) => membership.DriveEmail is null
-        ? "Son addım: qovluğun səhifəsində Gmail hesabınızı yazın. Drive girişi həmin hesaba veriləcək."
-        : "Giriş müddətiniz yeniləndi. Drive linki qovluğun səhifəsindədir.";
+    public static string MemberText(FolderMembership membership) =>
+        $"Sənədlər qovluğun səhifəsindədir, oradan endirin. Giriş {membership.ExpiresAt.AddHours(4):dd.MM.yyyy} tarixinədəkdir.";
 
     /// <summary>
     /// Girişi açır və ya uzadır. Aktiv girişdə günlər qalan müddətin üstünə gəlir.
@@ -392,8 +391,8 @@ public sealed class FolderService : IFolderService
                 "Yeniləsəniz, qovluq yenidən açılacaq.", link);
             await _db.SaveChangesAsync(ct);
             await _emails.NotifyAdminsAsync(
-                "Qovluq girişi bitdi — Drive-dan çıxarın",
-                $"{m.User!.FullName} ({DriveEmailOf(m)}) — «{m.Folder.Name}». Yeniləməyibsə, Drive və qrupdan çıxarın.",
+                "Qovluq girişi bitdi",
+                $"{m.User!.FullName} ({DriveEmailOf(m)}) — «{m.Folder.Name}». Yeniləməyibsə, WhatsApp qrupundan çıxarın{(m.DriveEmail is null ? "" : ", Drive girişi varsa, onu da bağlayın")}.",
                 "/admin/qovluqlar", ct);
         }
     }
@@ -455,7 +454,8 @@ public sealed class FolderService : IFolderService
                 membership?.ExpiresAt, hasAccess, PosterUrl(f),
                 // Qoşulma videosu yalnız yoxlamadan keçmiş müəllimə.
                 eligibility == FolderEligibility.Ok ? f.GuideVideoUrl : null,
-                hasAccess ? f.DriveUrl : null,
+                // Drive linki müəllimə göndərilmir: oradan endirilən faylda iz olmur.
+                null,
                 hasAccess ? f.ContactPhone : null,
                 hasAccess ? membership!.DriveEmail : null,
                 eligibility, rejection, teacher?.Subjects ?? Array.Empty<string>());
