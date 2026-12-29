@@ -83,15 +83,12 @@ public sealed class BookService : IBookService
 
     public async Task<IReadOnlyList<BookDto>> GetPublishedAsync(CancellationToken ct)
     {
-        if (_currentUser.IsPupil) return Array.Empty<BookDto>();
-
         var books = await _db.Books.AsNoTracking().Where(b => b.IsPublished).OrderBy(b => b.CreatedAt).ToListAsync(ct);
         return books.Select(ToDto).ToList();
     }
 
     public async Task<BookDto> GetByIdAsync(Guid id, CancellationToken ct)
     {
-        _currentUser.EnsureNotPupil();
         var book = await _db.Books.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, ct);
         if (book is null || (!book.IsPublished && !_currentUser.IsAdmin)) throw NotFoundException.For("Kitab", id);
         return ToDto(book);

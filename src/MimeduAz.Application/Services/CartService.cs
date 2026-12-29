@@ -33,8 +33,7 @@ public sealed class CartService : ICartService
     {
         var userId = _currentUser.RequireUserId();
 
-        // Şagird yalnız sınaq ala bilər.
-        if (request.ItemType != CatalogItemType.Exam) _currentUser.EnsureNotPupil();
+        if (!PupilAccess.PupilCanBuy(request.ItemType)) _currentUser.EnsureNotPupil();
 
         var cart = await GetOrCreateCartAsync(userId, ct);
 

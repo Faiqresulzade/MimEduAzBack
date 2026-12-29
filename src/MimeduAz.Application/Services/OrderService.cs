@@ -60,7 +60,7 @@ public sealed class OrderService : IOrderService
         var items = cart.Items.OrderBy(i => i.AddedAt).ToList();
 
         // Hesab növü səbət dolandan sonra dəyişə bilər.
-        if (items.Any(i => i.ItemType != CatalogItemType.Exam)) _currentUser.EnsureNotPupil();
+        if (items.Any(i => !PupilAccess.PupilCanBuy(i.ItemType))) _currentUser.EnsureNotPupil();
 
         var resourceIds = items.Where(i => i.ItemType == CatalogItemType.Resource).Select(i => i.ItemId).ToList();
         var trainingIds = items.Where(i => i.ItemType == CatalogItemType.Training).Select(i => i.ItemId).ToList();
