@@ -16,7 +16,7 @@ fənn bölmələrinə ayrılır və keçid balından yuxarı nəticəyə **serti
 | Struktur | **Fənn bölmələri ilə** — nəticədə həm ümumi, həm hər fənn üzrə ayrıca bal. |
 
 **Əlavə qaydalar** (təsdiq üçün — dəyişmək asandır):
-- Komissiya resurslardakı kimi **20%** (`Commission:ExamPercent`).
+- Komissiya resurslardakı kimi **30%** (`Commission:ExamPercent`).
 - **Bir sınaq = bir cəhd.** Satın alınan sınaq bir dəfə verilir.
 - Vaxt bitəndən sonra göndərilən cavab **qəbul olunmur** → cəhd `Expired`, bal 0, sertifikat yox.
   Şəbəkə gecikməsi üçün **30 saniyə güzəşt** var.

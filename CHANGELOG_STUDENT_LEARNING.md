@@ -27,7 +27,7 @@ Bu sənəd yalnız **bu dəyişikliyi** əhatə edir. Tam API bələdçisi üç�
 | Rol | İmkanlar |
 |---|---|
 | **Student** | Təlim alır, dərslərə baxır, imtahan verir, sertifikat alır, resurs endirir. **Material yükləyə bilmir.** |
-| **Teacher** | Şagirdin hər şeyi **+** Resurs Bankına material yükləyib satmaq (80% pay) |
+| **Teacher** | Şagirdin hər şeyi **+** Resurs Bankına material yükləyib satmaq (70% pay) |
 | **Admin** | Hər şey + moderasiya, təlim/dərs idarəetməsi, statistika, audit log |
 
 - Qeydiyyatda `accountType` göndərilməsə **`Student`** yaradılır.

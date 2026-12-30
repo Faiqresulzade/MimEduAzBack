@@ -28,7 +28,7 @@ public sealed class OrderServiceTests
     // ------------------------------------------------------------ Komissiya
 
     [Fact]
-    public async Task Checkout_paid_resource_splits_20_percent_commission_and_80_percent_to_author()
+    public async Task Checkout_paid_resource_splits_30_percent_commission_and_70_percent_to_author()
     {
         await using var db = TestHarness.CreateDb();
         var resource = await SeedAsync(db, resourcePrice: 10.00m);
@@ -37,8 +37,8 @@ public sealed class OrderServiceTests
 
         result.Order.TotalAmount.Should().Be(10.00m);
         var line = db.OrderItems.Single(i => i.ItemId == resource.Id);
-        line.CommissionAmount.Should().Be(2.00m);
-        line.AuthorPayoutAmount.Should().Be(8.00m);
+        line.CommissionAmount.Should().Be(3.00m);
+        line.AuthorPayoutAmount.Should().Be(7.00m);
     }
 
     [Fact]
@@ -50,8 +50,8 @@ public sealed class OrderServiceTests
         var result = await CreateSut(db).CheckoutAsync(Paid(), CancellationToken.None);
 
         var line = db.OrderItems.Single();
-        line.CommissionAmount.Should().Be(1.71m);
-        line.AuthorPayoutAmount.Should().Be(6.84m);
+        line.CommissionAmount.Should().Be(2.57m);
+        line.AuthorPayoutAmount.Should().Be(5.98m);
         (line.CommissionAmount + line.AuthorPayoutAmount).Should().Be(result.Order.TotalAmount);
     }
 

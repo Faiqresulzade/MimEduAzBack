@@ -721,7 +721,7 @@ Query: `method`, `path`, `statusCode`, `userId`, `onlyErrors`, `from`, `to`, `pa
   itemCount: number,
   resourceRevenue: number,
   trainingRevenue: number,
-  commissionPercent: number    // 0.20 = 20%
+  commissionPercent: number    // 0.30 = 30%
 }
 ```
 

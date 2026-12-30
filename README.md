@@ -139,7 +139,7 @@ dotnet user-secrets set "Jwt:SecretKey" "<ən azı 32 simvol>"
 | `Jwt:SecretKey` | HMAC imza açarı (**ən azı 32 simvol**, əks halda tətbiq qalxmır) |
 | `Jwt:AccessTokenExpiryMinutes` | Access token ömrü (default 15) |
 | `Jwt:RefreshTokenExpiryDays` | Refresh token ömrü (default 7) |
-| `Commission:ResourcePercent` | Platforma komissiyası (`0.20` = 20%) |
+| `Commission:ResourcePercent` | Platforma komissiyası (`0.30` = 30%) |
 | `FileStorage:RootPath` | `wwwroot`-a nisbətən yükləmə qovluğu |
 | `FileStorage:MaxFileSizeBytes` | Maksimum fayl ölçüsü (default 25 MB) |
 | `FileStorage:AllowedExtensions` | İcazə verilən formatlar (`.pdf`, `.docx`, `.pptx`) |
@@ -226,7 +226,7 @@ ASPNETCORE_ENVIRONMENT=Development dotnet ef database update -p src/MimeduAz.Inf
 
 ## Biznes qaydaları
 
-1. **Komissiya** — ödənişli resurs satışından **20% platformaya**, **80% müəllifə**.
+1. **Komissiya** — ödənişli resurs satışından **30% platformaya**, **70% müəllifə**.
    Faiz `Commission:ResourcePercent` ilə konfiqurasiya olunur; hər sifariş sətrində
    `CommissionAmount` və `AuthorPayoutAmount` snapshot kimi saxlanılır.
    Təlimlər platformanın öz məhsuludur — müəllif payı yoxdur.
@@ -313,7 +313,7 @@ Filtrlər: `method`, `path`, `statusCode`, `userId`, `onlyErrors`, `from`, `to`,
 | Rol | Nə edə bilir |
 |---|---|
 | **Student** | Təlim alır, dərslərə baxır, imtahan verir, sertifikat alır, resurs endirir. **Material yükləyə bilmir.** |
-| **Teacher** | Şagirdin hər şeyi **+** Resurs Bankına material yükləyib satmaq (80% pay). |
+| **Teacher** | Şagirdin hər şeyi **+** Resurs Bankına material yükləyib satmaq (70% pay). |
 | **Admin** | Hər şey + moderasiya, təlim/dərs idarəetməsi, statistika, audit log. |
 
 Qeydiyyatda `accountType` göndərilməsə **`Student`** yaradılır — default istifadəçi

@@ -23,7 +23,7 @@ public static class TestHarness
         return new ApplicationDbContext(options);
     }
 
-    public static IOptions<CommissionOptions> Commission(decimal percent = 0.20m) =>
+    public static IOptions<CommissionOptions> Commission(decimal percent = 0.30m) =>
         Options.Create(new CommissionOptions { ResourcePercent = percent });
 
     public static IOptions<FileStorageOptions> FileStorage(long maxBytes = 25 * 1024 * 1024) =>

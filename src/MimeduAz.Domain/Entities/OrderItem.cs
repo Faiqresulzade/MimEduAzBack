@@ -20,7 +20,7 @@ public class OrderItem
     /// <summary>Say. Yalnız kitabda 1-dən çox ola bilər.</summary>
     public int Quantity { get; set; } = 1;
 
-    /// <summary>Bu sətirdən platformaya düşən komissiya (resurslarda 20%, təlimlərdə 0).</summary>
+    /// <summary>Bu sətirdən platformaya düşən komissiya (resurslarda 30%, təlimlərdə 0).</summary>
     public decimal CommissionAmount { get; set; }
 
     /// <summary>Resurs müəllifinə düşən pay. Təlimlərdə 0.</summary>

@@ -240,7 +240,7 @@ ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/MimeduAz.Api --no-la
 4. **AzeriCard terminalı** — ABB-dən test/prod terminal ID, onların public key-i; bizim açar cütü
    (`openssl genrsa ...`, `CHANGELOG_PAYMENTS.md` bölmə 3); sandbox yoxlama siyahısı (bölmə 4); sonra
    `Payment__Enabled=true`. Prod gateway domeni `public/_headers` `form-action`-a əlavə olunmalı.
-5. **ABB-yə marketplace modeli** yazılı bildirilməli (başqa müəllimlərin materialı satılır, 80% onlara).
+5. **ABB-yə marketplace modeli** yazılı bildirilməli (başqa müəllimlərin materialı satılır, 70% onlara).
 6. **Cloudflare**: Always Use HTTPS, TLS ≥ 1.2, Full (strict), `www.mimedu.az` DNS + 301.
 7. Rəsmi **Visa/Mastercard** loqo faylları (indi mətn nişanları, `CardBrands.tsx`).
 8. **Reklam (AdMob)** — yalnız məsləhət verildi: AdMob yalnız mobil tətbiq üçündür, sayt üçün AdSense
@@ -383,3 +383,5 @@ Sayt:
 - **Drive-dakı təlim videoları** (22.12, migration `TrainingDriveAccess`: `enrollments.DriveEmail/DriveRequestedAt/DriveGrantedAt`): istifadəçinin qərarı ilə videolar Drive-da «Məhdud» qalır, saytın içində açılmır. Yazılan müəllim Gmail-ini yazır (`PUT /trainings/{id}/drive-email`), adminə bildiriş gedir, admin Drive-da paylaşıb «Giriş verildi» basır (`POST/DELETE /trainings/{id}/enrollments/{eid}/drive-access`), onda `drive.google.com` linkləri görünür. YouTube/Vimeo linklərinə aid deyil. Bir gündən çox gözləyən varsa hər gün xatırladılır; ödəniş qaytarılanda «Drive-dan çıxarın» gəlir. Diplom və video zəng tələb olunmur. Qaydalar `DriveVideos.cs`. Mobil tətbiqdə Gmail xanası yoxdur — orada video linki boş görünür.
 
 - **Çap kitabları** (şagird hesabına da açıqdır — `PupilAccess.PupilCanBuy`; şagird səbətdə valideyn razılığını işarələyir) (29.12, migration `Books`: `books`, `cart_items.Quantity`, `order_items.Quantity`, `orders.DeliveryAmount/Shipping*/ShippedAt/TrackingCode`): kitab ümumi səbət və ödənişlə satılır (`CatalogItemType.Book`), poçtla göndərilir, müəllif payı 0. Çatdırılma qiymətə daxildir (istifadəçinin qərarı): `DeliveryFee`, `ExtraDeliveryFee`, `DeliveryAmount` sütunları istifadəsiz qalıb, həmişə 0. Ödənişdən sonra adminə bildiriş gedir, `/admin/kitablar`-da ünvan görünür, «Göndərildi» alıcıya bildiriş yazır. Hesab silinəndə göndərilmiş sifarişin ünvanı da silinir. Saytdakı rayon indeksləri (`src/lib/regions.ts`) açıq mənbələrdəndir — Azərpoçtun rəsmi siyahısı ilə tutuşdurulmalı, kənd indeksləri əlavə olunmalıdır. Sifariş tətbiqinə avtomatik ötürmə hələ yoxdur.
+
+- **Müəllif payı 70%, komissiya 30%** (30.12, istifadəçinin qərarı): `Commission:ResourcePercent` və `Commission:ExamPercent` = 0.30. Köhnə sifarişlərin payı snapshot-dır, dəyişmir. Render env-də `Commission__ResourcePercent` varsa, o üstündür — silinməlidir. ABB-yə göndərilən təklifdə 80% yazılıb, yenisi göndərilməlidir.
