@@ -13,7 +13,9 @@ public sealed record RegisterRequest(
     string? Subject,
     AccountType? AccountType = null,
     /// <summary>İstifadə şərtləri və məxfilik siyasəti ilə razılıq - qeydiyyat üçün məcburidir.</summary>
-    bool AcceptTerms = false);
+    bool AcceptTerms = false,
+    /// <summary>Müəllimin əlaqə nömrəsi. Saytda məcburidir; köhnə mobil versiya göndərmir, ona görə burada null ola bilər.</summary>
+    string? Phone = null);
 
 public sealed record LoginRequest(string Email, string Password);
 
@@ -68,7 +70,9 @@ public sealed class UpdatePhoneRequest
 /// Yeni istifadəçi üçün ilk sorğu <paramref name="AccountType"/>-siz gəlir; cavabda
 /// <see cref="GoogleLoginResponse.RequiresAccountType"/> true olarsa eyni token hesab növü ilə yenidən göndərilir.
 /// </summary>
-public sealed record GoogleLoginRequest(string IdToken, AccountType? AccountType = null, bool AcceptTerms = false);
+public sealed record GoogleLoginRequest(string IdToken, AccountType? AccountType = null, bool AcceptTerms = false,
+    /// <summary>Yeni müəllimin əlaqə nömrəsi (hesab növü ekranından).</summary>
+    string? Phone = null);
 
 /// <summary>
 /// Hesab varsa <see cref="Auth"/> doludur. Yoxdursa hesab hələ yaradılmır —

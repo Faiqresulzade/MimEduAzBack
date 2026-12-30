@@ -59,6 +59,8 @@ public sealed class AuthService : IAuthService
             throw new ConflictException("Bu e-poçt ünvanı ilə artıq hesab mövcuddur.");
         }
 
+        var phone = TeacherPhone(request.AccountType, request.Phone);
+
         var user = new ApplicationUser
         {
             Id = Guid.NewGuid(),
@@ -66,6 +68,7 @@ public sealed class AuthService : IAuthService
             Email = email,
             FullName = request.FullName.Trim(),
             Subject = string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject.Trim(),
+            PhoneNumber = phone,
             CreatedAt = DateTime.UtcNow,
             TermsAcceptedAt = DateTime.UtcNow,
             TermsVersion = _payment.TermsVersion
@@ -178,6 +181,7 @@ public sealed class AuthService : IAuthService
             Email = identity.Email,
             EmailConfirmed = true,
             FullName = fullName,
+            PhoneNumber = TeacherPhone(request.AccountType, request.Phone),
             CreatedAt = DateTime.UtcNow,
             TermsAcceptedAt = DateTime.UtcNow,
             TermsVersion = _payment.TermsVersion
@@ -200,6 +204,14 @@ public sealed class AuthService : IAuthService
         _logger.LogInformation("Google ilə yeni istifadəçi. UserId: {UserId}, Rol: {Role}", user.Id, role);
 
         return new GoogleLoginResponse(false, await BuildAuthResponseAsync(user, ct), user.Email, user.FullName);
+    }
+
+    /// <summary>Nömrə yalnız müəllimdən saxlanılır. Yazılıbsa düzgün olmalıdır; göndərilməyibsə (köhnə tətbiq) null.</summary>
+    private static string? TeacherPhone(AccountType? accountType, string? value)
+    {
+        if (accountType != AccountType.Teacher || string.IsNullOrWhiteSpace(value)) return null;
+        return PhoneNumbers.Normalize(value)
+            ?? throw new ValidationFailedException("phone", "Nömrə düzgün deyil. Məsələn: 050 123 45 67.");
     }
 
     /// <summary>Google hesabını istifadəçiyə bağlayır (user_logins) və e-poçtu təsdiqlənmiş sayır.</summary>

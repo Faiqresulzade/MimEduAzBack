@@ -40,6 +40,7 @@ təlim alan/keçən şagirddir. Material satmaq istəyən üçün `"Teacher"` g�
   fullName: string,
   email: string,
   password: string,
+  phone?: string,          // müəllimin nömrəsi; saytda məcburi, səhvdirsə 400 (phone)
   subject?: string,
   accountType?: "Student" | "Teacher"   // default: "Student"
 }

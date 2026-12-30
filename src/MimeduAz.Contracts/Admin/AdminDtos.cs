@@ -28,7 +28,9 @@ public sealed record AdminUserDto(
     /// <summary>Bu icazəni istəyib, hələ baxılmayıb.</summary>
     DateTime? ExamSalesRequestedAt = null,
     /// <summary>Diplomu təsdiqlənib.</summary>
-    bool IsVerified = false);
+    bool IsVerified = false,
+    /// <summary>Əlaqə nömrəsi (+994...); null — yazılmayıb.</summary>
+    string? PhoneNumber = null);
 
 public sealed class SetAccountTypeRequest
 {

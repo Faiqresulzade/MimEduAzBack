@@ -277,7 +277,8 @@ public sealed class AdminService : IAdminService
                 roles.Contains(AppRoles.Pupil) && !roles.Contains(AppRoles.Teacher) && !roles.Contains(AppRoles.Admin),
                 u.ExamSalesAllowedAt is not null,
                 u.ExamSalesRequestedAt,
-                u.TeacherVerifiedAt is not null);
+                u.TeacherVerifiedAt is not null,
+                u.PhoneNumber);
         }).ToList();
     }
 
