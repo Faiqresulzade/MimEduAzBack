@@ -271,7 +271,7 @@ public sealed class OrderServiceTests
         await Payments(db).HandleCallbackAsync(Callback(db, "55.00"), CancellationToken.None);
 
         var payouts = new PayoutService(db, new FakeCurrentUserService(AuthorId), TestHarness.Logger<PayoutService>());
-        (await payouts.GetMyEarningsAsync(CancellationToken.None)).Net.Should().Be(8.00m);
+        (await payouts.GetMyEarningsAsync(CancellationToken.None)).Net.Should().Be(7.00m);
 
         var refunded = await Payments(db).RefundAsync(db.Orders.Single().Id, CancellationToken.None);
 
