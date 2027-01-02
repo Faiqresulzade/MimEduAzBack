@@ -45,6 +45,9 @@ public class CabinetLesson
     /// <summary>Dərsdən əvvəl verilən sınaq. Kataloqda görünmür, sertifikat vermir.</summary>
     public Guid? ExamId { get; set; }
     public Exam? Exam { get; set; }
+
+    /// <summary>Sınağın gəldiyi Drive faylı. Sınaq çıxarılanda qalır ki, eyni fayl özü geri qayıtmasın.</summary>
+    public string? ExamFileId { get; set; }
 }
 
 public class CabinetMember

@@ -222,9 +222,11 @@ public sealed partial class ExamService : IExamService
 
     // ------------------------------------------------------------ Yaratma / redaktə
 
-    public async Task<ExamDetailDto> CreateAsync(CreateExamRequest request, CancellationToken ct)
+    public Task<ExamDetailDto> CreateAsync(CreateExamRequest request, CancellationToken ct) =>
+        CreateAsync(request, _currentUser.RequireUserId(), ct);
+
+    public async Task<ExamDetailDto> CreateAsync(CreateExamRequest request, Guid authorId, CancellationToken ct)
     {
-        var authorId = _currentUser.RequireUserId();
 
         ValidateSections(request.Sections, request.TrainingId is not null);
 

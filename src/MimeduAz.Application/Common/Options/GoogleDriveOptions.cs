@@ -17,5 +17,8 @@ public sealed class GoogleDriveOptions
     /// <summary>Bir faylın maksimal ölçüsü (MB). Render pulsuz planında yaddaş azdır.</summary>
     public int MaxFileMb { get; set; } = 40;
 
+    /// <summary>Kabinet sınaqlarının qovluğu. Cavablar içindədir — yalnız xidmət hesabı ilə paylaşılır.</summary>
+    public string? CabinetExamFolderId { get; set; }
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ServiceAccountJson);
 }

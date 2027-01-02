@@ -13,3 +13,7 @@ cədvəllər): `cabinet_groups`, `cabinet_lessons`, `cabinet_members`.
   Kataloqda yoxdur, **sertifikat vermir**. Admin onu istədiyi qədər təkrar yoxlaya bilər.
 - Üzvlər hələ əl ilə, saytdakı e-poçtla əlavə olunur: ödəniş bank təsdiqindən sonra bağlanacaq.
 - Sual faylları (JSON, cavablarla) repoya **qoyulmur** — repo publikdir.
+- **Sınaqlar Drive-dan** (`CabinetExamImporter`, 15 dəqiqədən bir; `POST /cabinets/exams/import` dərhal): qovluq
+  `GoogleDrive:CabinetExamFolderId`, faylın adı dərsin mövzusu ilə eynidir (`01. Kimyanın ilk anlayışları.json`).
+  Şəkillər JSON-da `image` data URL kimidir. Sınağı olan dərsə toxunmur; əl ilə çıxarılan sınaq özü geri qayıtmır
+  (`cabinet_lessons.ExamFileId`, migration `CabinetExamFile`). Qovluqda cavablar var: yalnız xidmət hesabı ilə paylaşılır.

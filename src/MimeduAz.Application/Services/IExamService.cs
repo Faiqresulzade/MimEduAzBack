@@ -31,6 +31,9 @@ public interface IExamService
     /// <summary>Sınağı bölmə və sualları ilə birlikdə yaradır. Moderasiyaya (Pending) düşür.</summary>
     Task<ExamDetailDto> CreateAsync(CreateExamRequest request, CancellationToken ct);
 
+    /// <summary>İstifadəçisiz (fon işi) yaratmaq: müəllif açıq göndərilir.</summary>
+    Task<ExamDetailDto> CreateAsync(CreateExamRequest request, Guid authorId, CancellationToken ct);
+
     /// <summary>Sınağın meta məlumatlarını yeniləyir (suallara toxunmur).</summary>
     Task<ExamDetailDto> UpdateAsync(Guid id, UpdateExamRequest request, CancellationToken ct);
 

@@ -24,6 +24,7 @@ public sealed class CabinetLessonConfiguration : IEntityTypeConfiguration<Cabine
         builder.Property(l => l.Subject).IsRequired().HasMaxLength(100);
         builder.Property(l => l.Title).IsRequired().HasMaxLength(200);
         builder.Property(l => l.VideoUrl).HasMaxLength(1000);
+        builder.Property(l => l.ExamFileId).HasMaxLength(200);
 
         builder.HasOne(l => l.Group).WithMany(g => g.Lessons)
             .HasForeignKey(l => l.GroupId).OnDelete(DeleteBehavior.Cascade);

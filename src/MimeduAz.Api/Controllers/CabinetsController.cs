@@ -54,6 +54,13 @@ public sealed class CabinetsController : ControllerBase
     public async Task<ActionResult<CabinetDto>> RemoveExam(Guid id, Guid lessonId, CancellationToken ct) =>
         Ok(await _cabinets.RemoveExamAsync(id, lessonId, ct));
 
+    /// <summary>Drive qovluğunu gözləmədən indi yoxlayır.</summary>
+    [HttpPost("exams/import")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<CabinetImportDto>> ImportExams(
+        [FromServices] ICabinetExamImporter importer, CancellationToken ct) =>
+        Ok(await importer.ImportAsync(force: true, ct));
+
     [HttpGet("{id:guid}/members")]
     [Authorize(Roles = AppRoles.Admin)]
     public async Task<ActionResult<IReadOnlyList<CabinetMemberDto>>> Members(Guid id, CancellationToken ct) =>

@@ -72,6 +72,13 @@ public sealed class SaveCabinetLessonRequest
     public string? VideoUrl { get; set; }
 }
 
+/// <summary>Drive qovluğundan sınaqların dərslərə bağlanmasının nəticəsi.</summary>
+public sealed record CabinetImportDto(
+    int Attached,
+    /// <summary>Adı heç bir dərsin mövzusuna uyğun gəlməyən fayllar.</summary>
+    IReadOnlyList<string> Unmatched,
+    IReadOnlyList<string> Problems);
+
 public sealed class AddCabinetMemberRequest
 {
     public string Email { get; set; } = string.Empty;

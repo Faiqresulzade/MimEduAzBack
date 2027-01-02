@@ -512,6 +512,10 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Property<int>("DurationMinutes")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ExamFileId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<Guid?>("ExamId")
                         .HasColumnType("uuid");
 
