@@ -441,6 +441,93 @@ public sealed class TrainingService : ITrainingService
             .ToListAsync(ct);
     }
 
+    public async Task<AddEnrollmentsResultDto> AddEnrollmentsAsync(
+        Guid id, AddEnrollmentsRequest request, CancellationToken ct)
+    {
+        var training = await _db.Trainings.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct)
+            ?? throw NotFoundException.For("Təlim", id);
+
+        var emails = request.Emails
+            .Select(e => e.Trim().ToLowerInvariant())
+            .Where(e => e.Contains('@'))
+            .Distinct()
+            .ToList();
+
+        if (emails.Count is 0 or > 300)
+        {
+            throw new BadRequestException(emails.Count == 0
+                ? "Ən azı bir e-poçt yazın."
+                : "Bir dəfəyə ən çox 300 e-poçt əlavə edin.");
+        }
+
+        var keys = emails.Select(e => e.ToUpperInvariant()).ToList();
+        var users = await _db.Users.AsNoTracking()
+            .Where(u => keys.Contains(u.NormalizedEmail!))
+            .Select(u => new { u.Id, u.NormalizedEmail })
+            .ToListAsync(ct);
+        var userIds = users.Select(u => u.Id).ToList();
+        var enrolled = await _db.Enrollments
+            .Where(e => e.TrainingId == id && userIds.Contains(e.UserId))
+            .Select(e => e.UserId)
+            .ToListAsync(ct);
+        var driveVideos = await _db.HasDriveVideosAsync(id, ct);
+        var roles = await (from ur in _db.UserRoles
+                           join r in _db.Roles on ur.RoleId equals r.Id
+                           where userIds.Contains(ur.UserId)
+                           select new { ur.UserId, r.Name }).ToListAsync(ct);
+        var pupils = roles.GroupBy(r => r.UserId)
+            .Where(g => g.Any(r => r.Name == AppRoles.Pupil)
+                        && g.All(r => r.Name != AppRoles.Teacher && r.Name != AppRoles.Admin))
+            .Select(g => g.Key)
+            .ToHashSet();
+
+        var pupilEmails = new List<string>();
+        var already = new List<string>();
+        var notFound = new List<string>();
+        var added = new List<Guid>();
+
+        foreach (var email in emails)
+        {
+            var user = users.FirstOrDefault(u => u.NormalizedEmail == email.ToUpperInvariant());
+            if (user is null)
+            {
+                notFound.Add(email);
+                continue;
+            }
+
+            if (enrolled.Contains(user.Id))
+            {
+                already.Add(email);
+                continue;
+            }
+
+            if (pupils.Contains(user.Id))
+            {
+                pupilEmails.Add(email);
+                continue;
+            }
+
+            added.Add(user.Id);
+            _db.Enrollments.Add(new Enrollment { UserId = user.Id, TrainingId = id });
+            _db.AddNotification(
+                user.Id, NotificationKinds.Folder, "Təlim sizin üçün açıldı",
+                $"«{training.Name}» təliminə yazıldınız. Dərslər və yekun imtahan buradadır.",
+                $"/telimler/{id}/dersler");
+            if (driveVideos) _db.AskDriveEmail(user.Id, id, training.Name);
+        }
+
+        // Ödəniş artıq alınıb — səbətdə qalıb ikinci dəfə ödənilməsin.
+        _db.CartItems.RemoveRange(await _db.CartItems
+            .Where(i => i.ItemType == CatalogItemType.Training && i.ItemId == id
+                        && i.Cart!.UserId != null && added.Contains(i.Cart.UserId!.Value))
+            .ToListAsync(ct));
+
+        await _db.SaveChangesAsync(ct);
+        _logger.LogInformation("Təlimə əl ilə {Count} nəfər yazıldı. TrainingId: {TrainingId}", added.Count, id);
+
+        return new AddEnrollmentsResultDto(added.Count, already, notFound, pupilEmails, await GetEnrollmentsAsync(id, ct));
+    }
+
     public async Task<TrainingLessonsDto> SetDriveEmailAsync(Guid trainingId, string email, CancellationToken ct)
     {
         var userId = _currentUser.RequireUserId();

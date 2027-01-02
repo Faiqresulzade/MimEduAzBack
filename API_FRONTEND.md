@@ -1101,6 +1101,10 @@ Alış ümumi axınla: `POST /cart/items` `{ "itemType": "Book", "itemId": "…"
 - `GET|POST /admin/books`, `PUT|DELETE /admin/books/{id}`, `POST|DELETE /admin/books/{id}/cover` 🔒 Admin — sifarişi olan kitab silinmir (409).
 - `GET /admin/book-orders`, `PUT /admin/book-orders/{id}/shipped` `{ "trackingCode"? }`, `DELETE /admin/book-orders/{id}/shipped` 🔒 Admin.
 
+## Təlimə əl ilə yazmaq (02.01.2027)
+
+- `POST /trainings/{id}/enrollments` 🔒 Admin `{ "emails": string[] }` (ən çox 300) → `{ added, alreadyEnrolled[], notFound[], pupilAccounts[], enrollments[] }`. Hesab yaratmır; yazılana sayt bildirişi gedir, təlim səbətindən çıxır.
+
 ## Sertifikat: admin (02.01.2027)
 
 Hamısı 🔒 Admin, prefiks `/certificates/admin`.

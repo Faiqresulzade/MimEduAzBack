@@ -221,6 +221,21 @@ public sealed record TrainingEnrollmentDto(
     string? DriveEmail = null,
     DateTime? DriveGrantedAt = null);
 
+/// <summary>Admin ödənişi saytdan kənar alınan müəllimləri e-poçtla təlimə yazır.</summary>
+public sealed class AddEnrollmentsRequest
+{
+    public List<string> Emails { get; set; } = new();
+}
+
+/// <param name="NotFound">Bu e-poçtla saytda hesab yoxdur — müəllim əvvəl qeydiyyatdan keçməlidir.</param>
+public sealed record AddEnrollmentsResultDto(
+    int Added,
+    IReadOnlyList<string> AlreadyEnrolled,
+    IReadOnlyList<string> NotFound,
+    /// <summary>Şagird hesabları yazılmır: əvvəl hesab müəllimə çevrilməlidir.</summary>
+    IReadOnlyList<string> PupilAccounts,
+    IReadOnlyList<TrainingEnrollmentDto> Enrollments);
+
 /// <summary>Təlimi səbətinə atıb, hələ ödəniş etməyən istifadəçi (Admin üçün).</summary>
 public sealed record TrainingCartInterestDto(
     Guid UserId,
