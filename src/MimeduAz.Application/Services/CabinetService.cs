@@ -261,7 +261,7 @@ public sealed class CabinetService : ICabinetService
 
         var normalized = email.Trim().ToUpperInvariant();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, ct)
-            ?? throw new BadRequestException("Bu e-poçtla saytda hesab yoxdur. Müəllim əvvəlcə qeydiyyatdan keçsin.");
+            ?? throw new BadRequestException("Bu e-poçtla saytda hesab yoxdur. İştirakçı əvvəlcə qeydiyyatdan keçsin.");
 
         if (!await _db.CabinetMembers.AnyAsync(m => m.GroupId == id && m.UserId == user.Id, ct))
         {
@@ -276,7 +276,7 @@ public sealed class CabinetService : ICabinetService
     public async Task RemoveMemberAsync(Guid id, Guid memberId, CancellationToken ct)
     {
         var member = await _db.CabinetMembers.FirstOrDefaultAsync(m => m.Id == memberId && m.GroupId == id, ct)
-            ?? throw NotFoundException.For("Müəllim", memberId);
+            ?? throw NotFoundException.For("İştirakçı", memberId);
         // Sınaq nəticələri qalır: yenidən əlavə olunsa görünəcək.
         _db.CabinetMembers.Remove(member);
         await _db.SaveChangesAsync(ct);
