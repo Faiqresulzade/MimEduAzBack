@@ -123,6 +123,14 @@ public sealed partial class ExamService : IExamService
             throw NotFoundException.For("Sınaq", id);
         }
 
+        // Kabinet sınağını yalnız həmin qrupun müəllimi görür.
+        if (!_currentUser.IsAdmin
+            && await _db.CabinetLessonOfAsync(id, ct) is { } lesson
+            && !await _db.IsInCabinetAsync(lesson, _currentUser.UserId, ct))
+        {
+            throw NotFoundException.For("Sınaq", id);
+        }
+
         var view = await BuildViewAsync(exam, ct);
         var attemptCount = await CountAttemptsAsync(id, ct);
         var myAttempt = await LoadMyAttemptSummaryAsync(id, ct);
@@ -508,7 +516,18 @@ public sealed partial class ExamService : IExamService
             throw new BadRequestException("Bu sınaqda sual yoxdur.");
         }
 
-        if (exam.AuthorId == userId)
+        // Kabinet sınağını admin əvvəlcədən özü yoxlayır, başqası dərsə bir gün qalandan verə bilir.
+        var cabinetLesson = await _db.CabinetLessonOfAsync(examId, ct);
+        if (cabinetLesson is not null && !_currentUser.IsAdmin)
+        {
+            if (!await _db.IsInCabinetAsync(cabinetLesson, userId, ct)) throw NotFoundException.For("Sınaq", examId);
+            if (!CabinetRules.ExamOpen(cabinetLesson, DateTime.UtcNow))
+            {
+                throw new BadRequestException("Bu sınaq dərsdən bir gün əvvəl açılacaq.");
+            }
+        }
+
+        if (exam.AuthorId == userId && cabinetLesson is null)
         {
             throw new BadRequestException("Öz sınağınızı verə bilməzsiniz.");
         }
@@ -523,7 +542,9 @@ public sealed partial class ExamService : IExamService
         if (existing is not null)
         {
             // Təlim imtahanından keçməyən bir gün sonra yenidən verə bilər — köhnə cəhd əvəz olunur.
-            if (CanRetake(exam, existing))
+            // Admin kabinet sınağını istədiyi qədər təkrar yoxlaya bilər.
+            if (CanRetake(exam, existing)
+                || (cabinetLesson is not null && _currentUser.IsAdmin && existing.Status != ExamAttemptStatus.InProgress))
             {
                 _db.ExamAttempts.Remove(existing);
                 await _db.SaveChangesAsync(ct);
@@ -670,7 +691,8 @@ public sealed partial class ExamService : IExamService
         await _db.SaveChangesAsync(ct);
 
         string? certificateCode = null;
-        if (attempt.Passed)
+        // Kabinetin həftəlik sınaqları sertifikat vermir.
+        if (attempt.Passed && await _db.CabinetLessonOfAsync(exam.Id, ct) is null)
         {
             var certificate = exam.TrainingId is { } trainingId
                 ? await _certificates.IssueForTrainingExamAsync(trainingId, userId, ct)
@@ -733,7 +755,7 @@ public sealed partial class ExamService : IExamService
 
         await _db.SaveChangesAsync(ct);
 
-        var certificateCode = attempt.Passed
+        var certificateCode = attempt.Passed && await _db.CabinetLessonOfAsync(exam.Id, ct) is null
             ? (await _certificates.IssueForExamAttemptAsync(attempt.Id, ct)).Code
             : null;
 
@@ -795,7 +817,8 @@ public sealed partial class ExamService : IExamService
             .Select(c => c.Code)
             .FirstOrDefaultAsync(ct);
 
-        return BuildResult(exam, attempt, certificateCode);
+        var lesson = await _db.CabinetLessonOfAsync(exam.Id, ct);
+        return BuildResult(exam, attempt, certificateCode) with { CabinetId = lesson?.GroupId };
     }
 
     public async Task<IReadOnlyList<ExamAttemptSummaryDto>> GetMyAttemptsAsync(CancellationToken ct)

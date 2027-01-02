@@ -54,6 +54,9 @@ public interface IApplicationDbContext
     DbSet<Book> Books { get; }
     DbSet<TeacherFolder> TeacherFolders { get; }
     DbSet<FolderMembership> FolderMemberships { get; }
+    DbSet<CabinetGroup> CabinetGroups { get; }
+    DbSet<CabinetLesson> CabinetLessons { get; }
+    DbSet<CabinetMember> CabinetMembers { get; }
 
     DatabaseFacade Database { get; }
 

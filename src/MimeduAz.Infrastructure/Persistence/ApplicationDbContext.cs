@@ -51,6 +51,9 @@ public sealed class ApplicationDbContext
     public DbSet<Book> Books => Set<Book>();
     public DbSet<TeacherFolder> TeacherFolders => Set<TeacherFolder>();
     public DbSet<FolderMembership> FolderMemberships => Set<FolderMembership>();
+    public DbSet<CabinetGroup> CabinetGroups => Set<CabinetGroup>();
+    public DbSet<CabinetLesson> CabinetLessons => Set<CabinetLesson>();
+    public DbSet<CabinetMember> CabinetMembers => Set<CabinetMember>();
 
     // IApplicationDbContext, IdentityDbContext-in Users/Roles/UserRoles xassələrini yenidən elan etmir -
     // baza sinfindəki DbSet-lər interfeysi olduğu kimi qarşılayır.

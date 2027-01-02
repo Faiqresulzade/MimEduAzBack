@@ -477,6 +477,102 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.ToTable("books", (string)null);
                 });
 
+            modelBuilder.Entity("MimeduAz.Domain.Entities.CabinetGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsOpen")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MeetUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("cabinet_groups", (string)null);
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.CabinetLesson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("OrderIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("VideoUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId")
+                        .IsUnique();
+
+                    b.HasIndex("GroupId", "OrderIndex");
+
+                    b.ToTable("cabinet_lessons", (string)null);
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.CabinetMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("UserId", "GroupId")
+                        .IsUnique();
+
+                    b.ToTable("cabinet_members", (string)null);
+                });
+
             modelBuilder.Entity("MimeduAz.Domain.Entities.Cart", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2202,6 +2298,43 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MimeduAz.Domain.Entities.CabinetLesson", b =>
+                {
+                    b.HasOne("MimeduAz.Domain.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MimeduAz.Domain.Entities.CabinetGroup", "Group")
+                        .WithMany("Lessons")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.CabinetMember", b =>
+                {
+                    b.HasOne("MimeduAz.Domain.Entities.CabinetGroup", "Group")
+                        .WithMany("Members")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MimeduAz.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("MimeduAz.Domain.Entities.Cart", b =>
                 {
                     b.HasOne("MimeduAz.Domain.Entities.ApplicationUser", "User")
@@ -2652,6 +2785,13 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Navigation("RefreshTokens");
 
                     b.Navigation("Resources");
+                });
+
+            modelBuilder.Entity("MimeduAz.Domain.Entities.CabinetGroup", b =>
+                {
+                    b.Navigation("Lessons");
+
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("MimeduAz.Domain.Entities.Cart", b =>

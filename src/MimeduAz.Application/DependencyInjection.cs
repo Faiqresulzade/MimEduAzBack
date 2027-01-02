@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<IQuizService, QuizService>();
         services.AddScoped<IExamService, ExamService>();
+        services.AddScoped<ICabinetService, CabinetService>();
         services.AddScoped<ICertificateService, CertificateService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IBlogService, BlogService>();

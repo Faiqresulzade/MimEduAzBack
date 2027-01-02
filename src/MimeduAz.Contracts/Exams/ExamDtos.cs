@@ -183,7 +183,9 @@ public sealed record ExamResultDto(
     /// <summary>Səhv seçilən qapalı suallar (boş buraxılanlar yox).</summary>
     int WrongCount = 0,
     /// <summary>true — buraxılış (səhv düzü aparmır), false — qəbul bloku.</summary>
-    bool IsGraduation = false);
+    bool IsGraduation = false,
+    /// <summary>Kabinet sınağıdırsa kabinetin id-si — nəticədən ora qayıtmaq üçün.</summary>
+    Guid? CabinetId = null);
 
 /// <summary>Bir fənn bölməsi üzrə nəticə.</summary>
 public sealed record ExamSectionResultDto(
