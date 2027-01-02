@@ -516,14 +516,14 @@ public sealed partial class ExamService : IExamService
             throw new BadRequestException("Bu sınaqda sual yoxdur.");
         }
 
-        // Kabinet sınağını admin əvvəlcədən özü yoxlayır, başqası dərsə bir gün qalandan verə bilir.
+        // Kabinet sınağını admin əvvəlcədən özü yoxlayır, başqası dərsə az qalmış verə bilir.
         var cabinetLesson = await _db.CabinetLessonOfAsync(examId, ct);
         if (cabinetLesson is not null && !_currentUser.IsAdmin)
         {
             if (!await _db.IsInCabinetAsync(cabinetLesson, userId, ct)) throw NotFoundException.For("Sınaq", examId);
             if (!CabinetRules.ExamOpen(cabinetLesson, DateTime.UtcNow))
             {
-                throw new BadRequestException("Bu sınaq dərsdən bir gün əvvəl açılacaq.");
+                throw new BadRequestException("Bu sınaq dərsə 10 dəqiqə qalmış açılacaq.");
             }
         }
 

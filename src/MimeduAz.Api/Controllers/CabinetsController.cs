@@ -49,6 +49,11 @@ public sealed class CabinetsController : ControllerBase
         Guid id, Guid lessonId, CreateExamRequest request, CancellationToken ct) =>
         Ok(await _cabinets.SetExamAsync(id, lessonId, request, ct));
 
+    [HttpDelete("{id:guid}/lessons/{lessonId:guid}/exam")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<CabinetDto>> RemoveExam(Guid id, Guid lessonId, CancellationToken ct) =>
+        Ok(await _cabinets.RemoveExamAsync(id, lessonId, ct));
+
     [HttpGet("{id:guid}/members")]
     [Authorize(Roles = AppRoles.Admin)]
     public async Task<ActionResult<IReadOnlyList<CabinetMemberDto>>> Members(Guid id, CancellationToken ct) =>

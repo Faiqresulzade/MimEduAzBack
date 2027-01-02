@@ -7,7 +7,8 @@ cədvəllər): `cabinet_groups`, `cabinet_lessons`, `cabinet_members`.
 - Admin: `POST /cabinets`, `PUT /cabinets/{id}`, `PUT /cabinets/{id}/lessons` (tam siyahı),
   `POST /cabinets/{id}/lessons/{lessonId}/exam` (`CreateExamRequest`), `GET|POST /cabinets/{id}/members`,
   `DELETE /cabinets/{id}/members/{memberId}`.
-- Sınaq dərsə 24 saat qalmış açılır, sonra açıq qalır. Meet linki dərsə 1 saat qalmış görünür (`CabinetRules`).
+- `DELETE /cabinets/{id}/lessons/{lessonId}/exam` — sınağı çıxarır (iştirakçı yazıbsa 409).
+- Sınaq dərsə 10 dəqiqə qalmış açılır (dərsin ilk 20 dəqiqəsində yazılır), sonra açıq qalır. Meet linki dərsə 1 saat qalmış görünür (`CabinetRules`).
 - Kabinet sınağı adi `Exam`-dır (`IsPrivate`, moderasiyasız `Approved`), girişi `ExamService` dərsdən yoxlayır.
   Kataloqda yoxdur, **sertifikat vermir**. Admin onu istədiyi qədər təkrar yoxlaya bilər.
 - Üzvlər hələ əl ilə, saytdakı e-poçtla əlavə olunur: ödəniş bank təsdiqindən sonra bağlanacaq.

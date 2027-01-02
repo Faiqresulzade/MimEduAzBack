@@ -22,6 +22,9 @@ public interface ICabinetService
     /// <summary>Sınağı yaradıb dərsə bağlayır. Kataloqa və moderasiyaya düşmür.</summary>
     Task<CabinetDto> SetExamAsync(Guid id, Guid lessonId, CreateExamRequest request, CancellationToken ct);
 
+    /// <summary>Sınağı dərsdən çıxarıb silir ki, yerinə başqası qoyulsun. İştirakçı yazıbsa olmaz.</summary>
+    Task<CabinetDto> RemoveExamAsync(Guid id, Guid lessonId, CancellationToken ct);
+
     Task<IReadOnlyList<CabinetMemberDto>> GetMembersAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<CabinetMemberDto>> AddMemberAsync(Guid id, string email, CancellationToken ct);
     Task RemoveMemberAsync(Guid id, Guid memberId, CancellationToken ct);
@@ -29,8 +32,8 @@ public interface ICabinetService
 
 public static class CabinetRules
 {
-    /// <summary>Sınaq dərsdən bir gün əvvəl açılır və sonra da açıq qalır.</summary>
-    public static readonly TimeSpan ExamLead = TimeSpan.FromHours(24);
+    /// <summary>Sınaq dərsin ilk dəqiqələrində yazılır: 10 dəqiqə əvvəl açılır, buraxanlar üçün sonra da açıq qalır.</summary>
+    public static readonly TimeSpan ExamLead = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan MeetLead = TimeSpan.FromHours(1);
     /// <summary>Dərs uzana bilər — link bir az artıq görünür.</summary>
     private static readonly TimeSpan MeetTail = TimeSpan.FromHours(1);
@@ -206,7 +209,7 @@ public sealed class CabinetService : ICabinetService
 
         if (lesson.ExamId is not null)
         {
-            throw new ConflictException("Bu dərsin sınağı artıq var. Əvvəlcə «Sınaqlarım» bölməsindən onu silin.");
+            throw new ConflictException("Bu dərsin sınağı artıq var. Əvvəlcə «Sınağı çıxar» basın.");
         }
 
         request.IsPrivate = true;
@@ -221,6 +224,28 @@ public sealed class CabinetService : ICabinetService
         lesson.ExamId = exam.Id;
         await _db.SaveChangesAsync(ct);
 
+        return await GetAsync(id, ct);
+    }
+
+    public async Task<CabinetDto> RemoveExamAsync(Guid id, Guid lessonId, CancellationToken ct)
+    {
+        var lesson = await _db.CabinetLessons.FirstOrDefaultAsync(l => l.Id == lessonId && l.GroupId == id, ct)
+            ?? throw NotFoundException.For("Dərs", lessonId);
+        if (lesson.ExamId is not { } examId) return await GetAsync(id, ct);
+
+        // Adminin öz yoxlama cəhdləri silinə bilər, başqasının nəticəsi yox.
+        var userId = _currentUser.RequireUserId();
+        var attempts = await _db.ExamAttempts.Where(a => a.ExamId == examId).ToListAsync(ct);
+        var others = attempts.Count(a => a.UserId != userId);
+        if (others > 0)
+        {
+            throw new ConflictException($"Bu sınağı {others} nəfər yazıb, çıxarsanız nəticələri itər.");
+        }
+
+        _db.ExamAttempts.RemoveRange(attempts);
+        lesson.ExamId = null;
+        await _db.SaveChangesAsync(ct);
+        await _exams.DeleteAsync(examId, force: true, ct);
         return await GetAsync(id, ct);
     }
 
