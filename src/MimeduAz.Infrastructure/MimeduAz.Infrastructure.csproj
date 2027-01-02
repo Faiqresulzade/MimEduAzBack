@@ -37,6 +37,7 @@
          Linux konteynerində şrift yoxdur, Windows şriftlərini isə paylamaq olmaz. -->
     <EmbeddedResource Include="Certificates\Fonts\*.ttf" />
     <EmbeddedResource Include="Certificates/Assets/*.png" />
+    <EmbeddedResource Include="Certificates/Assets/*.jpg" />
   </ItemGroup>
 
 </Project>

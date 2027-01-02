@@ -17,6 +17,7 @@ public sealed class TrainingConfiguration : IEntityTypeConfiguration<Training>
         builder.Property(t => t.Price).HasPrecision(10, 2);
         builder.Property(t => t.MetaLabel).IsRequired().HasMaxLength(100);
         builder.Property(t => t.PosterPath).HasMaxLength(500);
+        builder.Property(t => t.CertificateText).HasMaxLength(400);
 
         builder.HasMany(t => t.SyllabusItems)
             .WithOne(s => s.Training)

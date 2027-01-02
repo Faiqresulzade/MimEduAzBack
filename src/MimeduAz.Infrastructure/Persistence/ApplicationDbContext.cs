@@ -49,6 +49,7 @@ public sealed class ApplicationDbContext
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
     public DbSet<ExamReport> ExamReports => Set<ExamReport>();
     public DbSet<Book> Books => Set<Book>();
+    public DbSet<CertificateSeal> CertificateSeals => Set<CertificateSeal>();
     public DbSet<TeacherFolder> TeacherFolders => Set<TeacherFolder>();
     public DbSet<FolderMembership> FolderMemberships => Set<FolderMembership>();
     public DbSet<CabinetGroup> CabinetGroups => Set<CabinetGroup>();

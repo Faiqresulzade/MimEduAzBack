@@ -11,7 +11,7 @@ using MimeduAz.Domain.Enums;
 
 namespace MimeduAz.Application.Services;
 
-public sealed class CertificateService : ICertificateService
+public sealed partial class CertificateService : ICertificateService
 {
     private static readonly CultureInfo AzCulture = CultureInfo.InvariantCulture;
 
@@ -317,7 +317,7 @@ public sealed class CertificateService : ICertificateService
             .FirstOrDefaultAsync(c => c.Code.ToUpper() == normalized, ct)
             ?? throw new NotFoundException($"«{normalized}» kodlu sertifikat tapılmadı.");
 
-        return _documents.Render(certificate, format);
+        return _documents.Render(certificate, format, await BuildDesignAsync(certificate, ct));
     }
 
     private static string BuildTrainingDescription(string fullName, string trainingName, int hours, DateTime issuedAt) =>

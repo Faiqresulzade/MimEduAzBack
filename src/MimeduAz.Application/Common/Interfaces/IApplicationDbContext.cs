@@ -39,6 +39,7 @@ public interface IApplicationDbContext
     DbSet<ExamClass> ExamClasses { get; }
     DbSet<ExamClassAttempt> ExamClassAttempts { get; }
     DbSet<Certificate> Certificates { get; }
+    DbSet<CertificateSeal> CertificateSeals { get; }
     DbSet<BlogPost> BlogPosts { get; }
     DbSet<RequestLog> RequestLogs { get; }
     DbSet<KsqTest> KsqTests { get; }

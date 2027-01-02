@@ -679,6 +679,25 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.ToTable("certificates", (string)null);
                 });
 
+            modelBuilder.Entity("MimeduAz.Domain.Entities.CertificateSeal", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Signature")
+                        .HasColumnType("bytea");
+
+                    b.Property<byte[]>("Stamp")
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("certificate_seals", (string)null);
+                });
+
             modelBuilder.Entity("MimeduAz.Domain.Entities.Enrollment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2067,6 +2086,10 @@ namespace MimeduAz.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("CertificateText")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");

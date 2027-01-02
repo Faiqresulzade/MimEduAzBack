@@ -27,3 +27,25 @@ public sealed class IssueCertificateRequest
 
     public Guid TrainingId { get; set; }
 }
+
+/// <summary>Admin siyahısı: kimə, nəyə görə, nə vaxt verilib.</summary>
+public sealed record AdminCertificateDto(
+    Guid Id,
+    string Code,
+    string HolderName,
+    string? HolderEmail,
+    /// <summary>"Training" | "Exam" | "Resource"</summary>
+    string Kind,
+    string Title,
+    DateTime IssuedAt);
+
+/// <summary>Möhür və imza yüklənibmi. Şəkillərin özü API ilə qaytarılmır.</summary>
+public sealed record CertificateSealDto(bool HasStamp, bool HasSignature);
+
+/// <summary>Təlim sertifikatının «nəyə görə» mətni. <c>Text</c> null-dursa <c>DefaultText</c> yazılır.</summary>
+public sealed record TrainingCertificateTextDto(Guid TrainingId, string? Text, string DefaultText, bool HasExam);
+
+public sealed class SaveTrainingCertificateTextRequest
+{
+    public string? Text { get; set; }
+}

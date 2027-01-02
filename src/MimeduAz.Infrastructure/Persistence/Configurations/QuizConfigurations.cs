@@ -100,3 +100,13 @@ public sealed class CertificateConfiguration : IEntityTypeConfiguration<Certific
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+public sealed class CertificateSealConfiguration : IEntityTypeConfiguration<CertificateSeal>
+{
+    public void Configure(EntityTypeBuilder<CertificateSeal> builder)
+    {
+        builder.ToTable("certificate_seals");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).ValueGeneratedNever();
+    }
+}

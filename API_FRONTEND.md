@@ -1100,3 +1100,12 @@ Alış ümumi axınla: `POST /cart/items` `{ "itemType": "Book", "itemId": "…"
 - `OrderDto`: `shipping`, `shippedAt`, `trackingCode`; `OrderItemDto.quantity`.
 - `GET|POST /admin/books`, `PUT|DELETE /admin/books/{id}`, `POST|DELETE /admin/books/{id}/cover` 🔒 Admin — sifarişi olan kitab silinmir (409).
 - `GET /admin/book-orders`, `PUT /admin/book-orders/{id}/shipped` `{ "trackingCode"? }`, `DELETE /admin/book-orders/{id}/shipped` 🔒 Admin.
+
+## Sertifikat: admin (02.01.2027)
+
+Hamısı 🔒 Admin, prefiks `/certificates/admin`.
+
+- `GET /all` → `AdminCertificateDto[]` (`code, holderName, holderEmail, kind: "Training"|"Exam"|"Resource", title, issuedAt`), ən çox 1000.
+- `GET /seal` → `{ hasStamp, hasSignature }`; `POST|DELETE /seal/{stamp|signature}` (multipart `file`, fonsuz PNG, ən çox 2 MB). Şəkillər geri qaytarılmır.
+- `GET|PUT /trainings/{id}/text` `{ "text": string | null }` → `{ text, defaultText, hasExam }`. Null — hazır mətn. Ən çox 400 simvol.
+- `POST /trainings/{id}/preview` `{ "text" }` → PNG nümunə, heç nə saxlanmır.

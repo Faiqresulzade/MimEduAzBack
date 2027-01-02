@@ -129,7 +129,8 @@ public sealed class FakeCertificateDocumentService : ICertificateDocumentService
     public CertificateDocumentFormat? LastFormat { get; private set; }
 
     public CertificateDocument Render(
-        MimeduAz.Domain.Entities.Certificate certificate, CertificateDocumentFormat format)
+        MimeduAz.Domain.Entities.Certificate certificate, CertificateDocumentFormat format,
+        TrainingCertificateDesign? design = null)
     {
         RenderCount++;
         LastFormat = format;

@@ -17,7 +17,7 @@ namespace MimeduAz.Infrastructure.Certificates;
 /// Şrift layihəyə əlavə edilib: sistem şriftlərində Azərbaycan «ə» hərfi
 /// (U+0259) çox vaxt olmur, konteynerdə isə ümumiyyətlə şrift yoxdur.
 /// </summary>
-public sealed class CertificateDocumentService : ICertificateDocumentService
+public sealed partial class CertificateDocumentService : ICertificateDocumentService
 {
     private const string FontFamily = "Noto Sans";
 
@@ -52,7 +52,8 @@ public sealed class CertificateDocumentService : ICertificateDocumentService
         _signature = TryReadImage(_options.SignatureImagePath);
     }
 
-    public CertificateDocument Render(Certificate certificate, CertificateDocumentFormat format)
+    public CertificateDocument Render(
+        Certificate certificate, CertificateDocumentFormat format, TrainingCertificateDesign? design = null)
     {
         var verificationUrl = _options.BuildVerificationUrl(certificate.Code);
         var qr = GenerateQrPng(verificationUrl);
@@ -63,6 +64,13 @@ public sealed class CertificateDocumentService : ICertificateDocumentService
             {
                 page.Size(PageSizes.A4.Landscape());
                 page.Margin(0);
+
+                if (design is not null)
+                {
+                    ComposeTrainingPage(page, certificate, design, qr);
+                    return;
+                }
+
                 page.DefaultTextStyle(x => x.FontFamily(FontFamily).FontColor(Navy));
 
                 // Haşiyə fon qatındadır: məzmun axınına təsir etmir, ona görə uzun

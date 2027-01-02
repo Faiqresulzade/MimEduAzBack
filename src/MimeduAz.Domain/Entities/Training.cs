@@ -32,6 +32,11 @@ public class Training
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
 
+    /// <summary>
+    /// Sertifikatda «nəyə görə» mətni (ad və «təltif edilir» sözündən kənar). Boşdursa hazır mətn yazılır.
+    /// </summary>
+    public string? CertificateText { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     /// <summary>

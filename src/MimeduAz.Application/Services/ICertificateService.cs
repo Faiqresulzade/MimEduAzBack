@@ -41,4 +41,23 @@ public interface ICertificateService
     /// Doğrulama kimi publikdir - işəgötürən sertifikatı yükləyib yoxlaya bilsin.
     /// </summary>
     Task<CertificateDocument> RenderAsync(string code, CertificateDocumentFormat format, CancellationToken ct);
+
+    // ---------- Admin ----------
+
+    Task<IReadOnlyList<AdminCertificateDto>> GetAllAsync(CancellationToken ct);
+
+    Task<CertificateSealDto> GetSealAsync(CancellationToken ct);
+
+    /// <summary>Möhürü (<c>stamp</c>) və ya imzanı (<c>signature</c>) dəyişir. Yalnız PNG, ən çox 2 MB.</summary>
+    Task<CertificateSealDto> SetSealAsync(string kind, Stream content, CancellationToken ct);
+
+    Task<CertificateSealDto> RemoveSealAsync(string kind, CancellationToken ct);
+
+    Task<TrainingCertificateTextDto> GetTrainingTextAsync(Guid trainingId, CancellationToken ct);
+
+    /// <summary>Mətni saxlayır. Boş göndərilsə hazır mətnə qayıdır. Verilmiş sertifikatlar da yeni mətnlə açılır.</summary>
+    Task<TrainingCertificateTextDto> SaveTrainingTextAsync(Guid trainingId, string? text, CancellationToken ct);
+
+    /// <summary>Nümunə sertifikat (PNG): «Ad Soyad» adı ilə, bazaya heç nə yazılmır.</summary>
+    Task<CertificateDocument> PreviewAsync(Guid trainingId, string? text, CancellationToken ct);
 }

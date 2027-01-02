@@ -69,4 +69,54 @@ public sealed class CertificatesController : ControllerBase
         var certificate = await _certificates.IssueAsync(request, ct);
         return Created($"/api/v1/certificates/verify/{certificate.Code}", certificate);
     }
+
+    /// <summary>Verilmiş bütün sertifikatlar (ən yenisi birinci, ən çox 1000).</summary>
+    [HttpGet("admin/all")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<IReadOnlyList<AdminCertificateDto>>> All(CancellationToken ct) =>
+        Ok(await _certificates.GetAllAsync(ct));
+
+    /// <summary>Möhür və imza yüklənibmi.</summary>
+    [HttpGet("admin/seal")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<CertificateSealDto>> Seal(CancellationToken ct) =>
+        Ok(await _certificates.GetSealAsync(ct));
+
+    /// <summary>Möhür (<c>stamp</c>) və ya imza (<c>signature</c>) şəklini yükləyir: fonsuz PNG, ən çox 2 MB.</summary>
+    [HttpPost("admin/seal/{kind}")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [RequestSizeLimit(4 * 1024 * 1024)]
+    public async Task<ActionResult<CertificateSealDto>> UploadSeal(string kind, IFormFile file, CancellationToken ct)
+    {
+        await using var stream = file.OpenReadStream();
+        return Ok(await _certificates.SetSealAsync(kind, stream, ct));
+    }
+
+    [HttpDelete("admin/seal/{kind}")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<CertificateSealDto>> RemoveSeal(string kind, CancellationToken ct) =>
+        Ok(await _certificates.RemoveSealAsync(kind, ct));
+
+    /// <summary>Təlim sertifikatının «nəyə görə» mətni.</summary>
+    [HttpGet("admin/trainings/{trainingId:guid}/text")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<TrainingCertificateTextDto>> TrainingText(Guid trainingId, CancellationToken ct) =>
+        Ok(await _certificates.GetTrainingTextAsync(trainingId, ct));
+
+    [HttpPut("admin/trainings/{trainingId:guid}/text")]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<ActionResult<TrainingCertificateTextDto>> SaveTrainingText(
+        Guid trainingId, SaveTrainingCertificateTextRequest request, CancellationToken ct) =>
+        Ok(await _certificates.SaveTrainingTextAsync(trainingId, request.Text, ct));
+
+    /// <summary>Nümunə sertifikat (PNG). Göndərilən mətn saxlanmır.</summary>
+    [HttpPost("admin/trainings/{trainingId:guid}/preview")]
+    [Authorize(Roles = AppRoles.Admin)]
+    [Produces("image/png")]
+    public async Task<IActionResult> Preview(
+        Guid trainingId, SaveTrainingCertificateTextRequest request, CancellationToken ct)
+    {
+        var document = await _certificates.PreviewAsync(trainingId, request.Text, ct);
+        return File(document.Content, document.ContentType);
+    }
 }
